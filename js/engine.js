@@ -221,8 +221,11 @@
       // Vacaciones de este año = V de este año + VA puestas el año siguiente
       let vaNext = 0;
       for (let n = y1 + 1; n <= dn(y + 1, 11, 31); n++) if (sched.code(p.id, n) === 'VA') vaNext++;
-      const vac = s.v + vaNext;
-      return { p, s, quotaBase, quota, joined, ended, vac, vaNext, vaPrev: s.va, left: quota - vac, pct: s.work ? (100 * s.t4) / s.work : 0 };
+      // Ajuste a mano del total de vacaciones de ese año (días que no están en el cuadrante, correcciones…)
+      const adj = (state.vacAdjust && state.vacAdjust[y] && state.vacAdjust[y][p.id]) || 0;
+      const vacCalc = s.v + vaNext;
+      const vac = vacCalc + adj;
+      return { p, s, quotaBase, quota, joined, ended, vac, vacCalc, adj, vaNext, vaPrev: s.va, left: quota - vac, pct: s.work ? (100 * s.t4) / s.work : 0 };
     });
   }
 

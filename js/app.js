@@ -313,6 +313,27 @@
   }
 
   // ---------- Resumen anual ----------
+  // Vacaciones del año editables: se guarda la diferencia con lo calculado, así lo que se marque después en el cuadrante sigue sumando
+  function vacInput(r, y) {
+    const parts = [`Calculado del cuadrante: ${r.vacCalc}`];
+    if (r.vaNext) parts.push(`(${r.s.v} V en ${y} + ${r.vaNext} VA en ${y + 1})`);
+    if (r.adj) parts.push(`Ajuste a mano: ${r.adj > 0 ? '+' : ''}${r.adj}`);
+    parts.push('Escribe el total real para corregirlo; déjalo vacío para volver a lo calculado.');
+    const inp = el('input', { type: 'number', min: 0, max: 99, value: r.vac, class: 'qin' + (r.adj ? ' custom' : ''), title: parts.join('\n'), 'aria-label': `Vacaciones de ${r.p.name} en ${y}` });
+    inp.addEventListener('change', () => {
+      const v = parseInt(inp.value, 10);
+      state.vacAdjust = state.vacAdjust || {};
+      const ya = (state.vacAdjust[y] = state.vacAdjust[y] || {});
+      if (!Number.isFinite(v) || v === r.vacCalc) delete ya[r.p.id]; else ya[r.p.id] = v - r.vacCalc;
+      if (!Object.keys(ya).length) delete state.vacAdjust[y];
+      save(); renderSummary(y);
+      toast(Number.isFinite(v) && v !== r.vacCalc ? `Vacaciones de ${r.p.name} en ${y}: ${v} (ajuste ${v - r.vacCalc > 0 ? '+' : ''}${v - r.vacCalc})` : `Vacaciones de ${r.p.name}: vuelve a lo calculado (${r.vacCalc})`);
+    });
+    const notes = [];
+    if (r.vaNext) notes.push(`${r.vaNext} VA en ${y + 1}`);
+    if (r.adj) notes.push(`${r.adj > 0 ? '+' : ''}${r.adj} a mano`);
+    return el('span', null, inp, notes.length ? el('small', { class: 'prop', text: ` ${notes.join(' · ')}` }) : null);
+  }
   function renderSummary(y) {
     ensureGenStart(y, 0);
     const sched = schedule(E.dn(y + 1, 11, 31)); // incluye el año siguiente por las VA
@@ -331,7 +352,7 @@
     const cols = [
       ['Persona', ''], ['Días trab.', 'Días trabajados'], ['Horas trab.', 'Horas realmente trabajadas'],
       ['Horas cómputo', 'Como en el Excel: días trabajados + bajas, por las horas del turno'],
-      ['Vacaciones', `Vacaciones que cuentan para ${y}: las V de ${y} más las VA disfrutadas en ${y + 1}`], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
+      ['Vacaciones', `Vacaciones que cuentan para ${y}: las V de ${y} más las VA disfrutadas en ${y + 1}. Se puede corregir a mano.`], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
       [`VA de ${y - 1}`, `Vacaciones disfrutadas en ${y} que cuentan para ${y - 1} (VA); no gastan cupo de ${y}`], ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
       ['Finde / fest.', 'Días trabajados en sábado, domingo o festivo'], ['Días T4', ''], ['% T4', ''], ['', ''],
     ];
@@ -363,7 +384,7 @@
           el('td', { class: 'num', text: r.s.work }),
           el('td', { class: 'num', text: r.s.horasTrab }),
           el('td', { class: 'num muted', text: r.s.horas }),
-          el('td', { class: 'num', title: r.vaNext ? `${r.s.v} en ${y} + ${r.vaNext} VA en ${y + 1}` : null }, String(r.vac), r.vaNext ? el('small', { class: 'prop', text: ` (${r.vaNext} en ${y + 1})` }) : null),
+          el('td', { class: 'nowrap' }, vacInput(r, y)),
           el('td', { class: 'nowrap' }, qi, r.joined != null || r.ended != null ? el('small', { class: 'prop', text: `→ ${quota}`, title: 'Proporcional al tiempo en plantilla' }) : null),
           el('td', { class: 'num ' + (left < 0 ? 'neg' : left <= 3 ? 'low' : ''), text: left }),
           el('td', { class: 'num muted', text: r.s.va || '' }),
