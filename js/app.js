@@ -146,7 +146,7 @@
     const days = Array.from({ length: nd }, (_, i) => start + i);
     const sched = schedule(start + nd - 1);
     const hol = new Set(state.holidays);
-    const active = state.people.filter((p) => p.active !== false);
+    const active = state.people.filter((p) => p.active !== false && E.inStaff(p, E.isoOf(days[0]), E.isoOf(days[days.length - 1])));
     const t4t = state.settings.t4Target;
     const today = E.dn(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
 
@@ -229,7 +229,9 @@
   let personMode = 'mes';
   function renderFilter() {
     const sel = $('#personFilter');
-    const active = state.people.filter((p) => p.active !== false);
+    const [fy, fm] = [+$('#yearSel').value, +$('#monthSel').value];
+    const mFrom = E.isoOf(E.dn(fy, fm, 1)), mTo = E.isoOf(E.dn(fy, fm, E.daysInMonth(fy, fm)));
+    const active = state.people.filter((p) => p.active !== false && (p.id === personFilter || E.inStaff(p, mFrom, mTo)));
     if (personFilter && !active.some((p) => p.id === personFilter)) personFilter = '';
     sel.replaceChildren(el('option', { value: '', text: 'Todo el personal' }),
       ...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, active.filter((p) => p.group === g).map((p) => el('option', { value: p.id, text: p.name })))));
@@ -281,7 +283,7 @@
     ensureGenStart(y, 0);
     const sched = schedule(E.dn(y, 11, 31));
     const days = []; for (let n = E.dn(y, 0, 1); n <= E.dn(y, 11, 31); n++) days.push(n);
-    const active = state.people.filter((p) => p.active !== false);
+    const active = state.people.filter((p) => p.active !== false && E.inStaff(p, `${y}-01-01`, `${y}-12-31`));
     const quotaDef = state.settings.vacQuota;
     $('#sumTitle').textContent = `Resumen anual ${y}`;
     $('#vacQuota').value = quotaDef;
@@ -322,12 +324,13 @@
         const bar = el('span', { class: 'bar' }, el('i', { style: `width:${Math.min(100, r.pct).toFixed(0)}%` }));
         body.append(el('tr', null,
           el('td', null, r.p.name, isLv ? el('small', { class: 'tag', text: 'L-V' }) : null,
-            r.joined != null ? el('small', { class: 'tag alta', text: `alta ${fmt(r.joined)}`, title: 'Empezó este año: el cupo de vacaciones es proporcional' }) : null),
+            r.joined != null ? el('small', { class: 'tag alta', text: `alta ${fmt(r.joined)}`, title: 'Empezó este año: el cupo de vacaciones es proporcional' }) : null,
+            r.ended != null ? el('small', { class: 'tag fin', text: `fin ${fmt(r.ended)}`, title: 'Terminó este año: el cupo de vacaciones es proporcional' }) : null),
           el('td', { class: 'num', text: r.s.work }),
           el('td', { class: 'num', text: r.s.horasTrab }),
           el('td', { class: 'num muted', text: r.s.horas }),
           el('td', { class: 'num', text: r.s.v }),
-          el('td', { class: 'nowrap' }, qi, r.joined != null ? el('small', { class: 'prop', text: `→ ${quota}`, title: `Proporcional desde el ${fmt(r.joined)}` }) : null),
+          el('td', { class: 'nowrap' }, qi, r.joined != null || r.ended != null ? el('small', { class: 'prop', text: `→ ${quota}`, title: 'Proporcional al tiempo en plantilla' }) : null),
           el('td', { class: 'num ' + (left < 0 ? 'neg' : left <= 3 ? 'low' : ''), text: left }),
           el('td', { class: 'num', text: r.s.b }),
           el('td', { class: 'num', text: r.s.p }),
@@ -407,12 +410,22 @@
     inp.addEventListener('change', () => { if (inp.value) p.startDate = inp.value; else delete p.startDate; save(); toast(`Alta de ${p.name} actualizada`); });
     return inp;
   }
+  // Fecha de fin: último día en plantilla; a partir del mes siguiente ya no aparece
+  function finInput(p) {
+    const inp = el('input', { type: 'date', value: p.endDate || '', class: p.endDate ? 'ended' : '', 'aria-label': `Último día de ${p.name}`, title: 'Último día en plantilla (vacío = sigue)' });
+    inp.addEventListener('change', () => {
+      if (inp.value) p.endDate = inp.value; else delete p.endDate;
+      inp.className = p.endDate ? 'ended' : '';
+      save(); toast(p.endDate ? `${p.name} trabaja hasta el ${fmt(E.dnOfIso(p.endDate))}` : `${p.name} sigue en plantilla`);
+    });
+    return inp;
+  }
   function renderStaff(y, m) {
     const from = E.dn(y, m, 1);
-    const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Activo', 'Orden / eliminar'].map((h) => el('th', { text: h }))));
+    const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Fin (último día)', 'Activo', 'Orden / eliminar'].map((h) => el('th', { text: h }))));
     const body = el('tbody');
     for (const g of E.SECTIONS) {
-      body.append(el('tr', { class: 'section s-' + g }, el('th', { colspan: 8, text: E.GROUP_NAMES[g] })));
+      body.append(el('tr', { class: 'section s-' + g }, el('th', { colspan: 9, text: E.GROUP_NAMES[g] })));
       state.people.filter((p) => p.group === g).forEach((p) => {
         const upd = (fn) => () => { fn(); save(); renderStaff(y, m); };
         const name = el('input', { type: 'text', value: p.name, 'aria-label': 'Nombre' });
@@ -456,7 +469,7 @@
         });
         const del = el('button', { class: 'icon danger-text del-person', title: `Eliminar a ${p.name}`, 'aria-label': `Eliminar a ${p.name}`, text: '✕ Eliminar' });
         del.addEventListener('click', () => { if (confirm(`¿Eliminar a ${p.name}? Se borran también sus cambios manuales.`)) { state.people = state.people.filter((x) => x !== p); delete state.overrides[p.id]; if (state.history) delete state.history[p.id]; save(); renderStaff(y, m); toast(`${p.name} eliminado`); } });
-        body.append(el('tr', null, el('td', null, name), el('td', null, grp), el('td', null, typ), el('td', null, detail), el('td', null, term), el('td', null, altaInput(p)), el('td', { class: 'center' }, act),
+        body.append(el('tr', null, el('td', null, name), el('td', null, grp), el('td', null, typ), el('td', null, detail), el('td', null, term), el('td', null, altaInput(p)), el('td', null, finInput(p)), el('td', { class: 'center' }, act),
           el('td', { class: 'nowrap' }, el('button', { class: 'icon', title: 'Subir', 'aria-label': 'Subir', text: '↑', onclick: move(-1) }), el('button', { class: 'icon', title: 'Bajar', 'aria-label': 'Bajar', text: '↓', onclick: move(1) }), del)));
       });
     }
@@ -493,7 +506,7 @@
   function renderAbsences(y, m) {
     const sel = $('#absPerson');
     const prev = sel.value;
-    sel.replaceChildren(...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false).map((p) => el('option', { value: p.id, text: p.name })))));
+    sel.replaceChildren(...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false && !(p.endDate && p.endDate < E.isoOf(E.dn(+$('#yearSel').value, +$('#monthSel').value, 1)))).map((p) => el('option', { value: p.id, text: p.name })))));
     if (prev) sel.value = prev;
     if (!$('#absFrom').value) { $('#absFrom').value = E.isoOf(E.dn(y, m, 1)); $('#absTo').value = E.isoOf(E.dn(y, m, 1)); }
     const runs = absenceRuns();

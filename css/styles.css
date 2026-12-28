@@ -277,3 +277,7 @@ a.file-btn { text-decoration: none; }
 .grid tr.section.s-C th, .grid tr.section.s-C td { background: var(--s-C); color: #fff; }
 .grid tr.section.s-C th.name { color: #fff; }
 .staff tr.section.s-C th { background: var(--s-C); color: #fff; }
+
+/* Fecha de fin de un técnico */
+.staff input.ended { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }

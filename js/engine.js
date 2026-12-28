@@ -46,6 +46,11 @@
     return p.fixedCode || ((p.group === 'C' ? 'M' : p.group) + '2');
   }
 
+  // ¿Está en plantilla en algún día entre fromIso y toIso? (fecha de fin = último día trabajado)
+  function inStaff(p, fromIso, toIso) {
+    return !(p.endDate && p.endDate < fromIso) && !(p.startDate && toIso && p.startDate > toIso);
+  }
+
   function guardLetter(settings, n) {
     const week = Math.floor((n - REF) / 7); // REF es lunes
     const [a, b] = settings.guardLetters || ['M', 'C'];
@@ -95,7 +100,8 @@
           let h = (history[p.id] && history[p.id][iso]) || '';
           // El Excel no apunta los turnos de los coordinadores, solo sus ausencias
           if (!h && p.group === 'C' && !weekendOrHoliday && !(p.startDate && iso < p.startDate)) h = lvCode(p, settings, n);
-          const c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso] : h;
+          let c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso] : h;
+          if (p.endDate && iso > p.endDate) { c = ''; h = ''; } // ya no está en plantilla
           result[p.id].set(n, c);
           autoRes[p.id].set(n, h);
           if (isShift(c)) log[p.id].push({ n, t4: terminalOf(c) === '4' });
@@ -114,6 +120,7 @@
         // Lo que dice el patrón para cada persona (antes de ausencias manuales)
         for (const p of members) {
           if (p.startDate && iso < p.startDate) { assign(p, '', ''); continue; } // aún no había empezado
+          if (p.endDate && iso > p.endDate) { assign(p, '', ''); continue; } // ya se fue
           const ov = overrides[p.id] && overrides[p.id][iso];
           let auto = '';
           if (p.type === 'lv' || g === 'C') {
@@ -195,15 +202,18 @@
     for (let n = dn(y, 0, 1); n <= dn(y, 11, 31); n++) days.push(n);
     const hol = new Set(state.holidays || []);
     const quotaDef = state.settings.vacQuota != null ? state.settings.vacQuota : 23;
-    return state.people.filter((p) => p.active !== false).map((p) => {
+    const y0 = dn(y, 0, 1), y1 = dn(y, 11, 31);
+    return state.people.filter((p) => p.active !== false && inStaff(p, isoOf(y0), isoOf(y1))).map((p) => {
       const s = personSummary(sched, p.id, days, state.settings.hoursPerShift || 8, hol);
       const quotaBase = p.vacQuota != null ? p.vacQuota : quotaDef;
-      // Cupo proporcional al tiempo en plantilla si empezó durante el año
-      const y0 = dn(y, 0, 1), y1 = dn(y, 11, 31);
+      // Cupo proporcional al tiempo en plantilla si empezó o terminó durante el año
       const st = p.startDate ? dnOfIso(p.startDate) : null;
+      const en = p.endDate ? dnOfIso(p.endDate) : null;
       const joined = st != null && st > y0 ? st : null;
-      const quota = joined == null ? quotaBase : joined > y1 ? 0 : Math.round((quotaBase * (y1 - joined + 1)) / (y1 - y0 + 1));
-      return { p, s, quotaBase, quota, joined, left: quota - s.v, pct: s.work ? (100 * s.t4) / s.work : 0 };
+      const ended = en != null && en < y1 ? en : null;
+      const a = joined != null ? joined : y0, b = ended != null ? ended : y1;
+      const quota = b < a ? 0 : (joined == null && ended == null) ? quotaBase : Math.round((quotaBase * (b - a + 1)) / (y1 - y0 + 1));
+      return { p, s, quotaBase, quota, joined, ended, left: quota - s.v, pct: s.work ? (100 * s.t4) / s.work : 0 };
     });
   }
 
@@ -224,7 +234,7 @@
   }
 
   const api = {
-    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
+    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, inStaff, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
     dn, fromDn, weekday, isoOf, dnOfIso, mod, daysInMonth, isOffCycle, shiftGroups, terminalOf, isShift,
     guardLetter, compute, personSummary, yearSummary, dayTotals,
   };

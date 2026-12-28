@@ -23,6 +23,7 @@ Web sencilla para generar el cuadrante mensual de técnicos con el ciclo **6-3**
 
 - **6-3:** cada persona rotativa trabaja 6 días y libra 3, sin cortes entre meses. El ciclo se guarda como «primer día libre», y se puede cambiar en **Personal**.
 - **L-V:** trabaja de lunes a viernes, menos festivos, siempre con el mismo código. Su fila sale en azul claro.
+- **Fin (último día):** en *Personal*, la fecha en que termina un técnico. Ese mes sale hasta ese día y desde el mes siguiente ya no aparece (cuadrante, Excel, resumen). Su cupo de vacaciones de ese año es proporcional. Vacío = sigue en plantilla.
 - **Coordinadores:** sección aparte bajo la noche. Trabajan de lunes a viernes por la mañana, menos festivos: siempre M2 (en *Personal* se puede cambiar a M4 o a alternar M2/M4 según su semana de guardia). No cuentan en los totales de técnicos ni en el reparto T2/T4. Del Excel se importan sus vacaciones y bajas (la sección «Coordinador Servicio» tras las guardias).
 - **Festivos:** el calendario oficial de 2027 de la Comunidad de Madrid ya viene cargado (Decreto 82/2026, BOCM 01/10/2026), junto con los locales de Madrid capital (San Isidro y la Almudena). Se pueden editar en **Ajustes**.
 - **Terminales:** cada día van a la T4 3 personas de mañana (M4), 2 de tarde (T4) y 2 de noche (N4), y el resto a la T2. MT4 va aparte. Las cifras se cambian en **Ajustes**. Quien ya está en T4 sigue en T4 mientras dura su bloque. Para cubrir los huecos se elige a quien menos T4 ha hecho en las últimas 4 semanas, así el reparto queda equilibrado.
