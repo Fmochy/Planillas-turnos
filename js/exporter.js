@@ -7,7 +7,7 @@
     navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
     t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F',
     lv: 'FFDDEBF7', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
-    secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0',
+    secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
     guardA: 'FF00B0F0', guardB: 'FFA9D08E', line: 'FFB4BCC8', strong: 'FF1F3864',
   };
@@ -80,12 +80,12 @@
     });
 
     let r = 4;
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const row = ws.getRow(r); row.height = 17;
-      const secFill = { M: C.secM, T: C.secT, N: C.secN }[g];
+      const secFill = { M: C.secM, T: C.secT, N: C.secN, C: C.secC }[g];
       for (let c = 1; c <= lastDayCol; c++) { row.getCell(c).fill = solid(secFill); row.getCell(c).border = { top: side(C.strong, 'medium') }; }
       row.getCell(1).value = E.GROUP_NAMES[g];
-      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' ? 'FFFFFFFF' : 'FF000000' } };
+      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' || g === 'C' ? 'FFFFFFFF' : 'FF000000' } };
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       r++;
       people.filter((x) => x.group === g).forEach((p, idx) => {
@@ -205,13 +205,13 @@
     const rows = E.yearSummary(state, sched, y);
     let r = 3;
     const tot = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, fest: 0, t4: 0 };
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const gr = rows.filter((x) => x.p.group === g);
       if (!gr.length) continue;
       const row = ws.getRow(r++); row.height = 18;
-      for (let c = 1; c <= cols.length; c++) row.getCell(c).fill = solid({ M: C.secM, T: C.secT, N: C.secN }[g]);
+      for (let c = 1; c <= cols.length; c++) row.getCell(c).fill = solid({ M: C.secM, T: C.secT, N: C.secN, C: C.secC }[g]);
       row.getCell(1).value = E.GROUP_NAMES[g];
-      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' ? 'FFFFFFFF' : 'FF000000' } };
+      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' || g === 'C' ? 'FFFFFFFF' : 'FF000000' } };
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       gr.forEach((x, idx) => {
         const s = x.s; const lv = x.p.type === 'lv';

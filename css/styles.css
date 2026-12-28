@@ -20,6 +20,7 @@
   --s-M: #00b0f0;
   --s-T: #ffff00;
   --s-N: #7030a0;
+  --s-C: #44546a;
   --ga: #00b0f0;
   --gb: #c5e0b4;
   color-scheme: light;
@@ -270,3 +271,8 @@ table.summary .prop { margin-left: 6px; color: var(--muted); font-size: 12px; }
 .offline-opts .opt { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .offline-opts .opt p { margin: 6px 0 10px; }
 a.file-btn { text-decoration: none; }
+
+/* Coordinadores */
+.grid tr.section.s-C th, .grid tr.section.s-C td { background: var(--s-C); color: #fff; }
+.grid tr.section.s-C th.name { color: #fff; }
+.staff tr.section.s-C th { background: var(--s-C); color: #fff; }

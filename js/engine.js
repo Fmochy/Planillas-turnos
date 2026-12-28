@@ -7,8 +7,11 @@
   // Referencia fija del ciclo: lunes 1 de enero de 2024.
   const REF = Date.UTC(2024, 0, 1) / DAY;
 
+  // Turnos de técnicos (cuentan en los totales y en la proporción T2/T4)
   const GROUPS = ['M', 'T', 'N'];
-  const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE' };
+  // Secciones del cuadrante: los técnicos y, aparte, los coordinadores (C)
+  const SECTIONS = ['M', 'T', 'N', 'C'];
+  const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE', C: 'COORDINADORES' };
   const SHIFT_CODES = ['M2', 'M4', 'MT2', 'MT4', 'T2', 'T4', 'N2', 'N4'];
   const ABSENCE_CODES = ['V', 'B', 'P', 'FI'];
   const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES);
@@ -35,6 +38,13 @@
   }
   const terminalOf = (code) => (SHIFT_CODES.includes(code) ? code.slice(-1) : null);
   const isShift = (code) => SHIFT_CODES.includes(code);
+
+  // Turno de una persona de lunes a viernes en un día laborable.
+  // fixedCode 'GUARD' (coordinadores): M4 la semana de su guardia, M2 la otra.
+  function lvCode(p, settings, n) {
+    if (p.fixedCode === 'GUARD') return guardLetter(settings, n) === p.guardLetter ? 'M4' : 'M2';
+    return p.fixedCode || ((p.group === 'C' ? 'M' : p.group) + '2');
+  }
 
   function guardLetter(settings, n) {
     const week = Math.floor((n - REF) / 7); // REF es lunes
@@ -82,16 +92,18 @@
 
       if (n < genStart) {
         people.forEach((p) => {
-          const c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso]
-            : (history[p.id] && history[p.id][iso]) || '';
+          let h = (history[p.id] && history[p.id][iso]) || '';
+          // El Excel no apunta los turnos de los coordinadores, solo sus ausencias
+          if (!h && p.group === 'C' && !weekendOrHoliday && !(p.startDate && iso < p.startDate)) h = lvCode(p, settings, n);
+          const c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso] : h;
           result[p.id].set(n, c);
-          autoRes[p.id].set(n, (history[p.id] && history[p.id][iso]) || '');
+          autoRes[p.id].set(n, h);
           if (isShift(c)) log[p.id].push({ n, t4: terminalOf(c) === '4' });
         });
         continue;
       }
 
-      for (const g of GROUPS) {
+      for (const g of SECTIONS) {
         const members = people.filter((p) => p.group === g);
         const pool = [];
         let t4Taken = 0;
@@ -104,8 +116,8 @@
           if (p.startDate && iso < p.startDate) { assign(p, '', ''); continue; } // aún no había empezado
           const ov = overrides[p.id] && overrides[p.id][iso];
           let auto = '';
-          if (p.type === 'lv') {
-            auto = weekendOrHoliday ? '' : (p.fixedCode || (g + '2'));
+          if (p.type === 'lv' || g === 'C') {
+            auto = weekendOrHoliday ? '' : lvCode(p, settings, n);
           } else if (!isOffCycle(p.phase, n)) {
             auto = 'ROT';
           }
@@ -199,7 +211,7 @@
   function dayTotals(sched, people, n) {
     const t = { M: 0, T: 0, N: 0, T2: 0, T4: 0, total: 0, M4: 0, T4s: 0, N4: 0, M2: 0, T2s: 0, N2: 0 };
     for (const p of people) {
-      if (p.active === false) continue;
+      if (p.active === false || p.group === 'C') continue;
       const c = sched.code(p.id, n);
       if (!isShift(c)) continue;
       t.total++;
@@ -212,7 +224,7 @@
   }
 
   const api = {
-    DAY, REF, GROUPS, GROUP_NAMES, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
+    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
     dn, fromDn, weekday, isoOf, dnOfIso, mod, daysInMonth, isOffCycle, shiftGroups, terminalOf, isShift,
     guardLetter, compute, personSummary, yearSummary, dayTotals,
   };

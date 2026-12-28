@@ -29,7 +29,7 @@
     for (let c = 2; c <= 32; c++) { const v = val(ws.getCell(1, c)); if (typeof v === 'number') ndays++; else break; }
     ndays = Math.min(ndays, E.daysInMonth(y, m));
     const rows = [];
-    let group = null, guard = null;
+    let group = null, guard = null, afterGuard = false;
     for (let r = 3; r <= Math.min(ws.rowCount, 200); r++) {
       const name = val(ws.getCell(r, 1));
       if (name == null || String(name).trim() === '') continue;
@@ -37,9 +37,14 @@
       if (key.startsWith('guardia')) {
         guard = [];
         for (let i = 0; i < ndays; i++) { const v = val(ws.getCell(r, 2 + i)); guard.push(v ? String(v).trim().toUpperCase() : ''); }
-        break;
+        afterGuard = true; group = null;
+        continue;
       }
-      if (HEADERS[key]) { group = HEADERS[key]; continue; }
+      // Tras las guardias vienen los totales y, al final, la sección de coordinadores
+      if (afterGuard) {
+        if (key.startsWith('coordinador')) { group = 'C'; continue; }
+        if (group !== 'C') continue;
+      } else if (HEADERS[key]) { group = HEADERS[key]; continue; }
       if (!group || key.startsWith('tecnicos')) continue;
       const codes = [];
       for (let i = 0; i < ndays; i++) {
@@ -67,7 +72,8 @@
     const people = [];
     const byKey = {};
     latest.rows.forEach((r) => {
-      if (!r.codes.some((c) => c)) return; // filas vacías tipo "Tecnico X"
+      // Filas vacías tipo "Tecnico X" fuera; los coordinadores van aunque su fila esté vacía
+      if (r.group !== 'C' && !r.codes.some((c) => c)) return;
       const id = slug(r.name);
       if (byKey[id]) return;
       const p = { id, name: r.name, group: r.group, type: 'rot', phase: 0, fixedCode: '', fixedTerminal: '', active: true };
@@ -109,14 +115,15 @@
       const counts = {};
       worked.forEach((x) => { counts[x.c] = (counts[x.c] || 0) + 1; });
       const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-      if (isLv) { p.type = 'lv'; p.fixedCode = top || (p.group + '2'); }
+      if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; } // coordinadores: L-V de mañana según su guardia
+      else if (isLv) { p.type = 'lv'; p.fixedCode = top || (p.group + '2'); }
       else { p.type = 'rot'; p.phase = best; }
     });
 
     // Festivos: días laborables en los que ninguna persona L-V trabaja (y no está de V/B)
     const holidays = [];
     used.forEach((s) => {
-      const lvRows = s.rows.filter((r) => byKey[slug(r.name)] && byKey[slug(r.name)].type === 'lv');
+      const lvRows = s.rows.filter((r) => r.group !== 'C' && byKey[slug(r.name)] && byKey[slug(r.name)].type === 'lv');
       for (let i = 0; i < s.ndays; i++) {
         const n = s.start + i;
         if (E.weekday(n) >= 5) continue;
@@ -156,6 +163,12 @@
     people.forEach((p) => {
       // Si ya estaba el primer día del Excel no sabemos cuándo empezó: se deja sin fecha
       if (firstDay[p.id] != null && firstDay[p.id] > excelStart + 9) p.startDate = E.isoOf(firstDay[p.id]);
+    });
+
+    const coords = people.filter((p) => p.group === 'C');
+    coords.forEach((p, i) => {
+      const ini = norm(p.name)[0].toUpperCase();
+      p.guardLetter = guardLetters.includes(ini) && !coords.some((q) => q !== p && q.guardLetter === ini) ? ini : guardLetters[i % 2];
     });
 
     const genStart = latest.start + latest.ndays;

@@ -28,6 +28,7 @@
   --s-M: #00b0f0;
   --s-T: #ffff00;
   --s-N: #7030a0;
+  --s-C: #44546a;
   --ga: #00b0f0;
   --gb: #c5e0b4;
   color-scheme: light;
@@ -278,6 +279,11 @@ table.summary .prop { margin-left: 6px; color: var(--muted); font-size: 12px; }
 .offline-opts .opt { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .offline-opts .opt p { margin: 6px 0 10px; }
 a.file-btn { text-decoration: none; }
+
+/* Coordinadores */
+.grid tr.section.s-C th, .grid tr.section.s-C td { background: var(--s-C); color: #fff; }
+.grid tr.section.s-C th.name { color: #fff; }
+.staff tr.section.s-C th { background: var(--s-C); color: #fff; }
 
 </style>
 </head>
@@ -534,8 +540,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // Referencia fija del ciclo: lunes 1 de enero de 2024.
   const REF = Date.UTC(2024, 0, 1) / DAY;
 
+  // Turnos de técnicos (cuentan en los totales y en la proporción T2/T4)
   const GROUPS = ['M', 'T', 'N'];
-  const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE' };
+  // Secciones del cuadrante: los técnicos y, aparte, los coordinadores (C)
+  const SECTIONS = ['M', 'T', 'N', 'C'];
+  const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE', C: 'COORDINADORES' };
   const SHIFT_CODES = ['M2', 'M4', 'MT2', 'MT4', 'T2', 'T4', 'N2', 'N4'];
   const ABSENCE_CODES = ['V', 'B', 'P', 'FI'];
   const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES);
@@ -562,6 +571,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   const terminalOf = (code) => (SHIFT_CODES.includes(code) ? code.slice(-1) : null);
   const isShift = (code) => SHIFT_CODES.includes(code);
+
+  // Turno de una persona de lunes a viernes en un día laborable.
+  // fixedCode 'GUARD' (coordinadores): M4 la semana de su guardia, M2 la otra.
+  function lvCode(p, settings, n) {
+    if (p.fixedCode === 'GUARD') return guardLetter(settings, n) === p.guardLetter ? 'M4' : 'M2';
+    return p.fixedCode || ((p.group === 'C' ? 'M' : p.group) + '2');
+  }
 
   function guardLetter(settings, n) {
     const week = Math.floor((n - REF) / 7); // REF es lunes
@@ -609,16 +625,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
       if (n < genStart) {
         people.forEach((p) => {
-          const c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso]
-            : (history[p.id] && history[p.id][iso]) || '';
+          let h = (history[p.id] && history[p.id][iso]) || '';
+          // El Excel no apunta los turnos de los coordinadores, solo sus ausencias
+          if (!h && p.group === 'C' && !weekendOrHoliday && !(p.startDate && iso < p.startDate)) h = lvCode(p, settings, n);
+          const c = (overrides[p.id] && overrides[p.id][iso] != null) ? overrides[p.id][iso] : h;
           result[p.id].set(n, c);
-          autoRes[p.id].set(n, (history[p.id] && history[p.id][iso]) || '');
+          autoRes[p.id].set(n, h);
           if (isShift(c)) log[p.id].push({ n, t4: terminalOf(c) === '4' });
         });
         continue;
       }
 
-      for (const g of GROUPS) {
+      for (const g of SECTIONS) {
         const members = people.filter((p) => p.group === g);
         const pool = [];
         let t4Taken = 0;
@@ -631,8 +649,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           if (p.startDate && iso < p.startDate) { assign(p, '', ''); continue; } // aún no había empezado
           const ov = overrides[p.id] && overrides[p.id][iso];
           let auto = '';
-          if (p.type === 'lv') {
-            auto = weekendOrHoliday ? '' : (p.fixedCode || (g + '2'));
+          if (p.type === 'lv' || g === 'C') {
+            auto = weekendOrHoliday ? '' : lvCode(p, settings, n);
           } else if (!isOffCycle(p.phase, n)) {
             auto = 'ROT';
           }
@@ -726,7 +744,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function dayTotals(sched, people, n) {
     const t = { M: 0, T: 0, N: 0, T2: 0, T4: 0, total: 0, M4: 0, T4s: 0, N4: 0, M2: 0, T2s: 0, N2: 0 };
     for (const p of people) {
-      if (p.active === false) continue;
+      if (p.active === false || p.group === 'C') continue;
       const c = sched.code(p.id, n);
       if (!isShift(c)) continue;
       t.total++;
@@ -739,7 +757,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   const api = {
-    DAY, REF, GROUPS, GROUP_NAMES, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
+    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
     dn, fromDn, weekday, isoOf, dnOfIso, mod, daysInMonth, isOffCycle, shiftGroups, terminalOf, isShift,
     guardLetter, compute, personSummary, yearSummary, dayTotals,
   };
@@ -780,7 +798,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (let c = 2; c <= 32; c++) { const v = val(ws.getCell(1, c)); if (typeof v === 'number') ndays++; else break; }
     ndays = Math.min(ndays, E.daysInMonth(y, m));
     const rows = [];
-    let group = null, guard = null;
+    let group = null, guard = null, afterGuard = false;
     for (let r = 3; r <= Math.min(ws.rowCount, 200); r++) {
       const name = val(ws.getCell(r, 1));
       if (name == null || String(name).trim() === '') continue;
@@ -788,9 +806,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (key.startsWith('guardia')) {
         guard = [];
         for (let i = 0; i < ndays; i++) { const v = val(ws.getCell(r, 2 + i)); guard.push(v ? String(v).trim().toUpperCase() : ''); }
-        break;
+        afterGuard = true; group = null;
+        continue;
       }
-      if (HEADERS[key]) { group = HEADERS[key]; continue; }
+      // Tras las guardias vienen los totales y, al final, la sección de coordinadores
+      if (afterGuard) {
+        if (key.startsWith('coordinador')) { group = 'C'; continue; }
+        if (group !== 'C') continue;
+      } else if (HEADERS[key]) { group = HEADERS[key]; continue; }
       if (!group || key.startsWith('tecnicos')) continue;
       const codes = [];
       for (let i = 0; i < ndays; i++) {
@@ -818,7 +841,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const people = [];
     const byKey = {};
     latest.rows.forEach((r) => {
-      if (!r.codes.some((c) => c)) return; // filas vacías tipo "Tecnico X"
+      // Filas vacías tipo "Tecnico X" fuera; los coordinadores van aunque su fila esté vacía
+      if (r.group !== 'C' && !r.codes.some((c) => c)) return;
       const id = slug(r.name);
       if (byKey[id]) return;
       const p = { id, name: r.name, group: r.group, type: 'rot', phase: 0, fixedCode: '', fixedTerminal: '', active: true };
@@ -860,14 +884,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const counts = {};
       worked.forEach((x) => { counts[x.c] = (counts[x.c] || 0) + 1; });
       const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-      if (isLv) { p.type = 'lv'; p.fixedCode = top || (p.group + '2'); }
+      if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; } // coordinadores: L-V de mañana según su guardia
+      else if (isLv) { p.type = 'lv'; p.fixedCode = top || (p.group + '2'); }
       else { p.type = 'rot'; p.phase = best; }
     });
 
     // Festivos: días laborables en los que ninguna persona L-V trabaja (y no está de V/B)
     const holidays = [];
     used.forEach((s) => {
-      const lvRows = s.rows.filter((r) => byKey[slug(r.name)] && byKey[slug(r.name)].type === 'lv');
+      const lvRows = s.rows.filter((r) => r.group !== 'C' && byKey[slug(r.name)] && byKey[slug(r.name)].type === 'lv');
       for (let i = 0; i < s.ndays; i++) {
         const n = s.start + i;
         if (E.weekday(n) >= 5) continue;
@@ -909,6 +934,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (firstDay[p.id] != null && firstDay[p.id] > excelStart + 9) p.startDate = E.isoOf(firstDay[p.id]);
     });
 
+    const coords = people.filter((p) => p.group === 'C');
+    coords.forEach((p, i) => {
+      const ini = norm(p.name)[0].toUpperCase();
+      p.guardLetter = guardLetters.includes(ini) && !coords.some((q) => q !== p && q.guardLetter === ini) ? ini : guardLetters[i % 2];
+    });
+
     const genStart = latest.start + latest.ndays;
     return {
       people, history, holidays, guardLetters, genStart,
@@ -930,7 +961,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
     t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F',
     lv: 'FFDDEBF7', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
-    secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0',
+    secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
     guardA: 'FF00B0F0', guardB: 'FFA9D08E', line: 'FFB4BCC8', strong: 'FF1F3864',
   };
@@ -1003,12 +1034,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     });
 
     let r = 4;
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const row = ws.getRow(r); row.height = 17;
-      const secFill = { M: C.secM, T: C.secT, N: C.secN }[g];
+      const secFill = { M: C.secM, T: C.secT, N: C.secN, C: C.secC }[g];
       for (let c = 1; c <= lastDayCol; c++) { row.getCell(c).fill = solid(secFill); row.getCell(c).border = { top: side(C.strong, 'medium') }; }
       row.getCell(1).value = E.GROUP_NAMES[g];
-      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' ? 'FFFFFFFF' : 'FF000000' } };
+      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' || g === 'C' ? 'FFFFFFFF' : 'FF000000' } };
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       r++;
       people.filter((x) => x.group === g).forEach((p, idx) => {
@@ -1128,13 +1159,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const rows = E.yearSummary(state, sched, y);
     let r = 3;
     const tot = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, fest: 0, t4: 0 };
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const gr = rows.filter((x) => x.p.group === g);
       if (!gr.length) continue;
       const row = ws.getRow(r++); row.height = 18;
-      for (let c = 1; c <= cols.length; c++) row.getCell(c).fill = solid({ M: C.secM, T: C.secT, N: C.secN }[g]);
+      for (let c = 1; c <= cols.length; c++) row.getCell(c).fill = solid({ M: C.secM, T: C.secT, N: C.secN, C: C.secC }[g]);
       row.getCell(1).value = E.GROUP_NAMES[g];
-      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' ? 'FFFFFFFF' : 'FF000000' } };
+      row.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: g === 'N' || g === 'C' ? 'FFFFFFFF' : 'FF000000' } };
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       gr.forEach((x, idx) => {
         const s = x.s; const lv = x.p.type === 'lv';
@@ -1219,7 +1250,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const defaults = () => ({
     people: [], history: {}, overrides: {}, holidays: [], genStart: null,
     settings: { t4Target: { M: 3, T: 2, N: 2 }, hoursPerShift: 8, guardLetters: ['M', 'C'], vacQuota: 23, maxVac: { M: 3, T: 2, N: 2 } },
-    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2,
+    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2, coordVersion: 2,
   });
   // Festivos oficiales de la Comunidad de Madrid (regionales + locales de Madrid capital).
   // 2027: Decreto 82/2026 (BOCM 01/10/2026); locales: San Isidro y la Almudena.
@@ -1248,6 +1279,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       s.startVersion = 2;
     }
     if ((s.quotaVersion || 1) < 2) { if (s.settings.vacQuota == null || s.settings.vacQuota === 22) s.settings.vacQuota = 23; s.quotaVersion = 2; }
+    // Coordinadores (L-V de mañana, M4 la semana de su guardia y M2 la otra)
+    if ((s.coordVersion || 1) < 2) {
+      if (Array.isArray(s.people) && s.people.length && !s.people.some((p) => p.group === 'C')) {
+        const g = (s.settings && s.settings.guardLetters) || ['M', 'C'];
+        [['moises-lopez', 'Moisés López', g[0]], ['carlos-briones', 'Carlos Briones', g[1]]].forEach(([id, name, gl]) => {
+          if (!s.people.some((p) => p.id === id)) s.people.push({ id, name, group: 'C', type: 'lv', phase: 0, fixedCode: 'GUARD', guardLetter: gl, fixedTerminal: '', active: true });
+        });
+      }
+      s.coordVersion = 2;
+    }
     return s;
   }
   let state = load();
@@ -1256,7 +1297,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw); const d = defaults();
-        const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
+        const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* sin almacenamiento */ }
         return st;
       }
@@ -1340,7 +1381,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const tbody = el('tbody');
     const only = personFilter ? active.find((p) => p.id === personFilter) : null;
     $('#grid').className = 'grid' + (only ? ' single' : '');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       if (only && only.group !== g) continue;
       tbody.append(el('tr', { class: 'section s-' + g }, el('th', { class: 'name', text: E.GROUP_NAMES[g] }), el('td', { colspan: nd }), el('td', { class: 'sum', colspan: 5 })));
       const members = active.filter((p) => p.group === g && (!only || p === only));
@@ -1408,12 +1449,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const active = state.people.filter((p) => p.active !== false);
     if (personFilter && !active.some((p) => p.id === personFilter)) personFilter = '';
     sel.replaceChildren(el('option', { value: '', text: 'Todo el personal' }),
-      ...E.GROUPS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, active.filter((p) => p.group === g).map((p) => el('option', { value: p.id, text: p.name })))));
+      ...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, active.filter((p) => p.group === g).map((p) => el('option', { value: p.id, text: p.name })))));
     sel.value = personFilter;
     $('#personMode').classList.toggle('hidden', !personFilter);
     $$('#personMode button').forEach((b) => b.classList.toggle('active', b.dataset.mode === personMode));
     const p = active.find((x) => x.id === personFilter);
-    $('#personInfo').textContent = p ? (p.type === 'lv' ? `Lunes a viernes · ${p.fixedCode}` : `6-3 · ${E.GROUP_NAMES[p.group].toLowerCase()}`) : '';
+    $('#personInfo').textContent = p ? (p.group === 'C' ? `Coordinador · L-V de mañana · guardia ${p.guardLetter || ''}` : p.type === 'lv' ? `Lunes a viernes · ${p.fixedCode}` : `6-3 · ${E.GROUP_NAMES[p.group].toLowerCase()}`) : '';
   }
   $('#personFilter').addEventListener('change', (e) => { personFilter = e.target.value; render(); });
   $('#personMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-mode]'); if (b) { personMode = b.dataset.mode; render(); } });
@@ -1479,7 +1520,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, fest: 0, t4: 0 };
     rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += r.s[k]; }));
     const body = el('tbody');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const gr = rows.filter((r) => r.p.group === g);
       if (!gr.length) continue;
       const rot = gr.filter((r) => r.p.type === 'rot' && r.s.work > 0);
@@ -1537,7 +1578,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     pickTarget = { pid, iso };
     const f = E.fromDn(n);
     const g = p.group;
-    const shiftOpts = g === 'M' ? ['M2', 'M4', 'MT4'] : g === 'T' ? ['T2', 'T4', 'MT4'] : ['N2', 'N4'];
+    const shiftOpts = g === 'M' || g === 'C' ? ['M2', 'M4', 'MT4'] : g === 'T' ? ['T2', 'T4', 'MT4'] : ['N2', 'N4'];
     const others = E.SHIFT_CODES.filter((c) => !shiftOpts.includes(c) && c !== 'MT2');
     const pk = $('#picker');
     const btn = (code, label, cls) => el('button', { class: 'pk ' + (cls || cellClass(code)), 'data-code': code, text: label || code });
@@ -1587,14 +1628,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const from = E.dn(y, m, 1);
     const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Activo', ''].map((h) => el('th', { text: h }))));
     const body = el('tbody');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       body.append(el('tr', { class: 'section s-' + g }, el('th', { colspan: 8, text: E.GROUP_NAMES[g] })));
       state.people.filter((p) => p.group === g).forEach((p) => {
         const upd = (fn) => () => { fn(); save(); renderStaff(y, m); };
         const name = el('input', { type: 'text', value: p.name, 'aria-label': 'Nombre' });
         name.addEventListener('change', () => { p.name = name.value.trim() || p.name; save(); });
-        const grp = el('select', { 'aria-label': 'Turno' }, E.GROUPS.map((x) => el('option', { value: x, text: E.GROUP_NAMES[x], selected: x === p.group })));
-        grp.addEventListener('change', upd(() => { p.group = grp.value; if (p.type === 'lv') p.fixedCode = grp.value === 'T' && p.fixedCode === 'MT4' ? 'MT4' : grp.value + '2'; }));
+        const grp = el('select', { 'aria-label': 'Turno' }, E.SECTIONS.map((x) => el('option', { value: x, text: E.GROUP_NAMES[x], selected: x === p.group })));
+        grp.addEventListener('change', upd(() => {
+          p.group = grp.value;
+          if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; p.guardLetter = p.guardLetter || state.settings.guardLetters[0]; }
+          else if (p.type === 'lv') p.fixedCode = grp.value === 'T' && p.fixedCode === 'MT4' ? 'MT4' : grp.value + '2';
+        }));
         const typ = el('select', { 'aria-label': 'Tipo' }, el('option', { value: 'rot', text: '6-3', selected: p.type === 'rot' }), el('option', { value: 'lv', text: 'L-V', selected: p.type === 'lv' }));
         typ.addEventListener('change', upd(() => { p.type = typ.value; if (p.type === 'lv' && !p.fixedCode) p.fixedCode = p.group + '2'; }));
         let detail;
@@ -1602,9 +1647,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           detail = el('input', { type: 'date', value: E.isoOf(nextOffStart(p, from)), 'aria-label': 'Primer día libre' });
           detail.addEventListener('change', () => { if (!detail.value) return; p.phase = E.mod(E.dnOfIso(detail.value) - E.REF, 9); save(); toast(`Ciclo de ${p.name} actualizado`); });
         } else {
-          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : ['N2', 'N4'];
-          detail = el('select', { 'aria-label': 'Turno fijo' }, opts.map((c) => el('option', { value: c, text: c, selected: c === p.fixedCode })));
-          detail.addEventListener('change', () => { p.fixedCode = detail.value; save(); });
+          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : p.group === 'C' ? ['GUARD', 'M2', 'M4'] : ['N2', 'N4'];
+          const label = (c) => (c === 'GUARD' ? 'M4 su semana de guardia, M2 la otra' : c);
+          detail = el('select', { 'aria-label': 'Turno fijo' }, opts.map((c) => el('option', { value: c, text: label(c), selected: c === p.fixedCode })));
+          detail.addEventListener('change', () => { p.fixedCode = detail.value; save(); renderStaff(y, m); });
+          if (p.fixedCode === 'GUARD') {
+            const gl = el('select', { 'aria-label': 'Su guardia', title: 'Letra de su guardia' }, state.settings.guardLetters.map((l) => el('option', { value: l, text: `guardia ${l}`, selected: l === p.guardLetter })));
+            gl.addEventListener('change', () => { p.guardLetter = gl.value; save(); });
+            detail = el('span', { class: 'nowrap' }, detail, ' ', gl);
+          }
         }
         let term;
         if (p.type === 'rot') {
@@ -1659,7 +1710,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function renderAbsences(y, m) {
     const sel = $('#absPerson');
     const prev = sel.value;
-    sel.replaceChildren(...E.GROUPS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false).map((p) => el('option', { value: p.id, text: p.name })))));
+    sel.replaceChildren(...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false).map((p) => el('option', { value: p.id, text: p.name })))));
     if (prev) sel.value = prev;
     if (!$('#absFrom').value) { $('#absFrom').value = E.isoOf(E.dn(y, m, 1)); $('#absTo').value = E.isoOf(E.dn(y, m, 1)); }
     const runs = absenceRuns();
@@ -1800,7 +1851,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   });
   $('#importJson').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.people)) throw new Error('formato'); state = migrate({ ...defaults(), holidaysVersion: 1, quotaVersion: 1, startVersion: 1, ...s, settings: { ...defaults().settings, ...s.settings } }); save(); render(); toast('Copia restaurada'); }
+    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.people)) throw new Error('formato'); state = migrate({ ...defaults(), holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...defaults().settings, ...s.settings } }); save(); render(); toast('Copia restaurada'); }
     catch (err) { alert('Ese archivo no es una copia válida.'); }
   });
   $('#resetAll').addEventListener('click', () => { if (confirm('¿Borrar toda la plantilla, ausencias y ajustes de este navegador?')) { state = defaults(); save(); tab = 'cuadrante'; render(); } });

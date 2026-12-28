@@ -22,7 +22,7 @@
   const defaults = () => ({
     people: [], history: {}, overrides: {}, holidays: [], genStart: null,
     settings: { t4Target: { M: 3, T: 2, N: 2 }, hoursPerShift: 8, guardLetters: ['M', 'C'], vacQuota: 23, maxVac: { M: 3, T: 2, N: 2 } },
-    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2,
+    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2, coordVersion: 2,
   });
   // Festivos oficiales de la Comunidad de Madrid (regionales + locales de Madrid capital).
   // 2027: Decreto 82/2026 (BOCM 01/10/2026); locales: San Isidro y la Almudena.
@@ -51,6 +51,16 @@
       s.startVersion = 2;
     }
     if ((s.quotaVersion || 1) < 2) { if (s.settings.vacQuota == null || s.settings.vacQuota === 22) s.settings.vacQuota = 23; s.quotaVersion = 2; }
+    // Coordinadores (L-V de mañana, M4 la semana de su guardia y M2 la otra)
+    if ((s.coordVersion || 1) < 2) {
+      if (Array.isArray(s.people) && s.people.length && !s.people.some((p) => p.group === 'C')) {
+        const g = (s.settings && s.settings.guardLetters) || ['M', 'C'];
+        [['moises-lopez', 'Moisés López', g[0]], ['carlos-briones', 'Carlos Briones', g[1]]].forEach(([id, name, gl]) => {
+          if (!s.people.some((p) => p.id === id)) s.people.push({ id, name, group: 'C', type: 'lv', phase: 0, fixedCode: 'GUARD', guardLetter: gl, fixedTerminal: '', active: true });
+        });
+      }
+      s.coordVersion = 2;
+    }
     return s;
   }
   let state = load();
@@ -59,7 +69,7 @@
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw); const d = defaults();
-        const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
+        const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* sin almacenamiento */ }
         return st;
       }
@@ -143,7 +153,7 @@
     const tbody = el('tbody');
     const only = personFilter ? active.find((p) => p.id === personFilter) : null;
     $('#grid').className = 'grid' + (only ? ' single' : '');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       if (only && only.group !== g) continue;
       tbody.append(el('tr', { class: 'section s-' + g }, el('th', { class: 'name', text: E.GROUP_NAMES[g] }), el('td', { colspan: nd }), el('td', { class: 'sum', colspan: 5 })));
       const members = active.filter((p) => p.group === g && (!only || p === only));
@@ -211,12 +221,12 @@
     const active = state.people.filter((p) => p.active !== false);
     if (personFilter && !active.some((p) => p.id === personFilter)) personFilter = '';
     sel.replaceChildren(el('option', { value: '', text: 'Todo el personal' }),
-      ...E.GROUPS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, active.filter((p) => p.group === g).map((p) => el('option', { value: p.id, text: p.name })))));
+      ...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, active.filter((p) => p.group === g).map((p) => el('option', { value: p.id, text: p.name })))));
     sel.value = personFilter;
     $('#personMode').classList.toggle('hidden', !personFilter);
     $$('#personMode button').forEach((b) => b.classList.toggle('active', b.dataset.mode === personMode));
     const p = active.find((x) => x.id === personFilter);
-    $('#personInfo').textContent = p ? (p.type === 'lv' ? `Lunes a viernes · ${p.fixedCode}` : `6-3 · ${E.GROUP_NAMES[p.group].toLowerCase()}`) : '';
+    $('#personInfo').textContent = p ? (p.group === 'C' ? `Coordinador · L-V de mañana · guardia ${p.guardLetter || ''}` : p.type === 'lv' ? `Lunes a viernes · ${p.fixedCode}` : `6-3 · ${E.GROUP_NAMES[p.group].toLowerCase()}`) : '';
   }
   $('#personFilter').addEventListener('change', (e) => { personFilter = e.target.value; render(); });
   $('#personMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-mode]'); if (b) { personMode = b.dataset.mode; render(); } });
@@ -282,7 +292,7 @@
     const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, fest: 0, t4: 0 };
     rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += r.s[k]; }));
     const body = el('tbody');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       const gr = rows.filter((r) => r.p.group === g);
       if (!gr.length) continue;
       const rot = gr.filter((r) => r.p.type === 'rot' && r.s.work > 0);
@@ -340,7 +350,7 @@
     pickTarget = { pid, iso };
     const f = E.fromDn(n);
     const g = p.group;
-    const shiftOpts = g === 'M' ? ['M2', 'M4', 'MT4'] : g === 'T' ? ['T2', 'T4', 'MT4'] : ['N2', 'N4'];
+    const shiftOpts = g === 'M' || g === 'C' ? ['M2', 'M4', 'MT4'] : g === 'T' ? ['T2', 'T4', 'MT4'] : ['N2', 'N4'];
     const others = E.SHIFT_CODES.filter((c) => !shiftOpts.includes(c) && c !== 'MT2');
     const pk = $('#picker');
     const btn = (code, label, cls) => el('button', { class: 'pk ' + (cls || cellClass(code)), 'data-code': code, text: label || code });
@@ -390,14 +400,18 @@
     const from = E.dn(y, m, 1);
     const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Activo', ''].map((h) => el('th', { text: h }))));
     const body = el('tbody');
-    for (const g of E.GROUPS) {
+    for (const g of E.SECTIONS) {
       body.append(el('tr', { class: 'section s-' + g }, el('th', { colspan: 8, text: E.GROUP_NAMES[g] })));
       state.people.filter((p) => p.group === g).forEach((p) => {
         const upd = (fn) => () => { fn(); save(); renderStaff(y, m); };
         const name = el('input', { type: 'text', value: p.name, 'aria-label': 'Nombre' });
         name.addEventListener('change', () => { p.name = name.value.trim() || p.name; save(); });
-        const grp = el('select', { 'aria-label': 'Turno' }, E.GROUPS.map((x) => el('option', { value: x, text: E.GROUP_NAMES[x], selected: x === p.group })));
-        grp.addEventListener('change', upd(() => { p.group = grp.value; if (p.type === 'lv') p.fixedCode = grp.value === 'T' && p.fixedCode === 'MT4' ? 'MT4' : grp.value + '2'; }));
+        const grp = el('select', { 'aria-label': 'Turno' }, E.SECTIONS.map((x) => el('option', { value: x, text: E.GROUP_NAMES[x], selected: x === p.group })));
+        grp.addEventListener('change', upd(() => {
+          p.group = grp.value;
+          if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; p.guardLetter = p.guardLetter || state.settings.guardLetters[0]; }
+          else if (p.type === 'lv') p.fixedCode = grp.value === 'T' && p.fixedCode === 'MT4' ? 'MT4' : grp.value + '2';
+        }));
         const typ = el('select', { 'aria-label': 'Tipo' }, el('option', { value: 'rot', text: '6-3', selected: p.type === 'rot' }), el('option', { value: 'lv', text: 'L-V', selected: p.type === 'lv' }));
         typ.addEventListener('change', upd(() => { p.type = typ.value; if (p.type === 'lv' && !p.fixedCode) p.fixedCode = p.group + '2'; }));
         let detail;
@@ -405,9 +419,15 @@
           detail = el('input', { type: 'date', value: E.isoOf(nextOffStart(p, from)), 'aria-label': 'Primer día libre' });
           detail.addEventListener('change', () => { if (!detail.value) return; p.phase = E.mod(E.dnOfIso(detail.value) - E.REF, 9); save(); toast(`Ciclo de ${p.name} actualizado`); });
         } else {
-          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : ['N2', 'N4'];
-          detail = el('select', { 'aria-label': 'Turno fijo' }, opts.map((c) => el('option', { value: c, text: c, selected: c === p.fixedCode })));
-          detail.addEventListener('change', () => { p.fixedCode = detail.value; save(); });
+          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : p.group === 'C' ? ['GUARD', 'M2', 'M4'] : ['N2', 'N4'];
+          const label = (c) => (c === 'GUARD' ? 'M4 su semana de guardia, M2 la otra' : c);
+          detail = el('select', { 'aria-label': 'Turno fijo' }, opts.map((c) => el('option', { value: c, text: label(c), selected: c === p.fixedCode })));
+          detail.addEventListener('change', () => { p.fixedCode = detail.value; save(); renderStaff(y, m); });
+          if (p.fixedCode === 'GUARD') {
+            const gl = el('select', { 'aria-label': 'Su guardia', title: 'Letra de su guardia' }, state.settings.guardLetters.map((l) => el('option', { value: l, text: `guardia ${l}`, selected: l === p.guardLetter })));
+            gl.addEventListener('change', () => { p.guardLetter = gl.value; save(); });
+            detail = el('span', { class: 'nowrap' }, detail, ' ', gl);
+          }
         }
         let term;
         if (p.type === 'rot') {
@@ -462,7 +482,7 @@
   function renderAbsences(y, m) {
     const sel = $('#absPerson');
     const prev = sel.value;
-    sel.replaceChildren(...E.GROUPS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false).map((p) => el('option', { value: p.id, text: p.name })))));
+    sel.replaceChildren(...E.SECTIONS.map((g) => el('optgroup', { label: E.GROUP_NAMES[g] }, state.people.filter((p) => p.group === g && p.active !== false).map((p) => el('option', { value: p.id, text: p.name })))));
     if (prev) sel.value = prev;
     if (!$('#absFrom').value) { $('#absFrom').value = E.isoOf(E.dn(y, m, 1)); $('#absTo').value = E.isoOf(E.dn(y, m, 1)); }
     const runs = absenceRuns();
@@ -603,7 +623,7 @@
   });
   $('#importJson').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.people)) throw new Error('formato'); state = migrate({ ...defaults(), holidaysVersion: 1, quotaVersion: 1, startVersion: 1, ...s, settings: { ...defaults().settings, ...s.settings } }); save(); render(); toast('Copia restaurada'); }
+    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.people)) throw new Error('formato'); state = migrate({ ...defaults(), holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...defaults().settings, ...s.settings } }); save(); render(); toast('Copia restaurada'); }
     catch (err) { alert('Ese archivo no es una copia válida.'); }
   });
   $('#resetAll').addEventListener('click', () => { if (confirm('¿Borrar toda la plantilla, ausencias y ajustes de este navegador?')) { state = defaults(); save(); tab = 'cuadrante'; render(); } });
