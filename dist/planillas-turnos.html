@@ -1021,6 +1021,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
   const side = (argb, style) => ({ style: style || 'thin', color: { argb: argb || C.line } });
   const box = (argb) => ({ top: side(argb), left: side(argb), bottom: side(argb), right: side(argb) });
+  // Rejilla suave para las filas de personas (menos recuadro)
+  const soft = () => { const s = side('FFDDE1E6', 'hair'); return { top: s, left: s, bottom: s, right: s }; };
   const center = { horizontal: 'center', vertical: 'middle' };
   const FONT = 'Calibri';
 
@@ -1048,8 +1050,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // Festivos con el mismo gris que los fines de semana
     const isWe = (n) => E.weekday(n) >= 5 || hol.has(E.isoOf(n));
 
-    ws.getColumn(1).width = 28;
-    for (let i = 0; i < nd; i++) ws.getColumn(2 + i).width = 5;
+    ws.getColumn(1).width = 30;
+    for (let i = 0; i < nd; i++) ws.getColumn(2 + i).width = 4.3;
     ws.getColumn(nd + 2).width = 2;
     for (let k = 0; k < 5; k++) ws.getColumn(sumCol + k).width = 7.5;
 
@@ -1114,28 +1116,28 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       r++;
       people.filter((x) => x.group === g).forEach((p, idx) => {
-        const pr = ws.getRow(r); pr.height = 17;
+        const pr = ws.getRow(r); pr.height = 16;
         const base = p.type === 'lv' ? C.lv : idx % 2 ? C.zebra : null;
         const nameCell = pr.getCell(1);
-        nameCell.value = p.type === 'lv' ? `${p.name}  (L-V)` : p.name;
-        nameCell.font = { name: FONT, size: 10, bold: p.type === 'lv' };
+        nameCell.value = p.name;
+        nameCell.font = { name: FONT, size: 12, bold: true };
         nameCell.alignment = { vertical: 'middle', indent: 1 };
-        nameCell.border = box();
+        nameCell.border = { bottom: side('FFDDE1E6', 'hair') };
         if (base) nameCell.fill = solid(base);
         days.forEach((n, i) => {
           const code = sched.code(p.id, n);
           const c = pr.getCell(2 + i);
           c.value = code || null;
           c.alignment = center;
-          c.border = box();
-          c.font = { name: FONT, size: 9, bold: !!code, color: { argb: whiteText(code) ? 'FFFFFFFF' : code === 'VA' ? C.vaText : 'FF000000' } };
+          c.border = soft();
+          c.font = { name: FONT, size: 8, bold: !!code, color: { argb: whiteText(code) ? 'FFFFFFFF' : code === 'VA' ? C.vaText : 'FF000000' } };
           const f = codeFill(code) || (isWe(n) ? C.we : base);
           if (f) c.fill = solid(f);
         });
         const s = E.personSummary(sched, p.id, days, state.settings.hoursPerShift || 8, hol);
         [s.ht, s.horas, s.vTot, s.b, s.t4].forEach((v, k) => {
           const c = pr.getCell(sumCol + k);
-          c.value = v; c.alignment = center; c.border = box(); c.fill = solid(C.sumBody);
+          c.value = v; c.alignment = center; c.border = soft(); c.fill = solid(C.sumBody);
           c.font = { name: FONT, size: 9, bold: k === 0 };
         });
         r++;
@@ -1231,14 +1233,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       gr.forEach((x, idx) => {
         const s = x.s; const lv = x.p.type === 'lv';
         Object.keys(tot).forEach((k) => { tot[k] += k === 'v' ? x.vac : s[k]; });
-        const vals = [lv ? `${x.p.name}  (L-V)` : x.p.name, x.joined != null ? new Date(x.joined * E.DAY) : '', x.ended != null ? new Date(x.ended * E.DAY) : '', s.work, s.horasTrab, s.horas, x.vac, x.quota, x.left, s.va || '', s.b, s.p, s.fi, x.p.group === 'C' ? s.tt : '—', s.fest,
+        const vals = [x.p.name, x.joined != null ? new Date(x.joined * E.DAY) : '', x.ended != null ? new Date(x.ended * E.DAY) : '', s.work, s.horasTrab, s.horas, x.vac, x.quota, x.left, s.va || '', s.b, s.p, s.fi, x.p.group === 'C' ? s.tt : '—', s.fest,
           lv ? '—' : s.t4, lv ? '—' : Math.round(x.pct) / 100];
         const pr = ws.getRow(r++); pr.height = 17;
         const base = lv ? C.lv : idx % 2 ? C.zebra : null;
         vals.forEach((v, i) => {
           const c = pr.getCell(i + 1);
           c.value = v; c.border = box();
-          c.font = { name: FONT, size: 10, bold: i === 0 && lv };
+          c.font = { name: FONT, size: i === 0 ? 11 : 10, bold: i === 0 };
           c.alignment = i ? center : { vertical: 'middle', indent: 1 };
           if (base) c.fill = solid(base);
         });
