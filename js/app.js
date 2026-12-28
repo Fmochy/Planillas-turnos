@@ -71,7 +71,8 @@
   let state = load();
   function load() {
     try {
-      const raw = localStorage.getItem(KEY);
+      // Si no hay nada guardado, se usan los datos incluidos en el archivo (versión de un solo archivo con datos)
+      const raw = localStorage.getItem(KEY) || (window.PRELOADED_STATE ? JSON.stringify(window.PRELOADED_STATE) : null);
       if (raw) {
         const s = JSON.parse(raw); const d = defaults();
         const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
