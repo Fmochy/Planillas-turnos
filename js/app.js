@@ -81,7 +81,39 @@
     } catch (e) { /* sin almacenamiento */ }
     return defaults();
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('No se pudo guardar en este navegador'); } }
+  // Deshacer / rehacer: se guarda una copia de los datos antes de cada cambio (el mes que se está viendo no cuenta)
+  const UNDO_MAX = 30;
+  const undoStack = [], redoStack = [];
+  const snap = () => JSON.stringify({ ...state, view: undefined });
+  let lastSnap = snap();
+  function writeStore() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('No se pudo guardar en este navegador'); } }
+  function save() {
+    const now = snap();
+    if (lastSnap != null && now !== lastSnap) {
+      undoStack.push(lastSnap); if (undoStack.length > UNDO_MAX) undoStack.shift();
+      redoStack.length = 0;
+    }
+    lastSnap = now;
+    writeStore(); updateUndo();
+  }
+  function updateUndo() {
+    const u = document.getElementById('undoBtn'), r = document.getElementById('redoBtn');
+    if (u) u.disabled = !undoStack.length;
+    if (r) r.disabled = !redoStack.length;
+  }
+  function stepHistory(from, to, msg) {
+    if (!from.length) return;
+    to.push(lastSnap);
+    const view = state.view;
+    state = JSON.parse(from.pop());
+    state.view = view;
+    lastSnap = snap();
+    writeStore(); updateUndo();
+    if (typeof closePicker === 'function') closePicker();
+    render(); toast(msg);
+  }
+  const undo = () => stepHistory(undoStack, redoStack, 'Cambio deshecho');
+  const redo = () => stepHistory(redoStack, undoStack, 'Cambio rehecho');
 
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
@@ -109,7 +141,8 @@
     $('#view-onboarding').classList.toggle('hidden', !empty);
     $('#tabs').classList.toggle('hidden', empty);
     $('#monthNav').classList.toggle('invisible', empty);
-    $$('.actions button').forEach((b) => { b.disabled = empty; });
+    $$('.actions button').forEach((b) => { if (!b.closest('.undo-group')) b.disabled = empty; });
+    updateUndo();
     $$('main > .view:not(#view-onboarding)').forEach((v) => v.classList.add('hidden'));
     $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     if (empty) return;
@@ -817,5 +850,15 @@
     window.addEventListener('appinstalled', () => { $('#installHelp').textContent = 'Instalada. Ya la puedes abrir desde su icono.'; });
   }
 
+  $('#undoBtn').addEventListener('click', undo);
+  $('#redoBtn').addEventListener('click', redo);
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.target.closest('input, textarea, select, [contenteditable]')) return; // deshacer del propio campo
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+  });
+  updateUndo();
   render();
 })();

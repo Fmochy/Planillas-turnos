@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <!-- /web-only -->
-  <link rel="stylesheet" href="css/styles.css?v=7">
+  <link rel="stylesheet" href="css/styles.css?v=8">
 </head>
 <body>
   <header class="top">
@@ -22,6 +22,10 @@
       <button class="icon" id="nextMonth" title="Mes siguiente" aria-label="Mes siguiente">›</button>
     </div>
     <div class="actions">
+      <span class="undo-group">
+        <button id="undoBtn" class="ghost" title="Deshacer el último cambio (Ctrl+Z)" aria-label="Deshacer" disabled>↶ Deshacer</button>
+        <button id="redoBtn" class="ghost icon-only" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>↷</button>
+      </span>
       <button id="exportMonth">Excel del mes</button>
       <button id="exportYear" class="ghost">Excel por años…</button>
       <button id="printBtn" class="ghost">Imprimir</button>
@@ -209,9 +213,9 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="lib/exceljs.min.js"></script>
-  <script src="js/engine.js?v=7"></script>
-  <script src="js/importer.js?v=7"></script>
-  <script src="js/exporter.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/engine.js?v=8"></script>
+  <script src="js/importer.js?v=8"></script>
+  <script src="js/exporter.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

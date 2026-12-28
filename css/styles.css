@@ -288,3 +288,8 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
 .pk-range { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 6px; flex-wrap: wrap; }
 .pk-range input[type=date] { padding: 3px 6px; }
 .pk-skip { display: block; font-size: 12.5px; margin-bottom: 8px; color: var(--muted); cursor: pointer; }
+
+/* Deshacer / rehacer */
+.undo-group { display: inline-flex; gap: 4px; margin-right: 6px; }
+.undo-group button:disabled { opacity: .45; cursor: default; }
+.undo-group .icon-only { padding-left: 10px; padding-right: 10px; }
