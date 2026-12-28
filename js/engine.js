@@ -14,7 +14,8 @@
   const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE', C: 'COORDINADORES' };
   const SHIFT_CODES = ['M2', 'M4', 'MT2', 'MT4', 'T2', 'T4', 'N2', 'N4'];
   const ABSENCE_CODES = ['V', 'B', 'P', 'FI'];
-  const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES);
+  // TT = teletrabajo: cuenta como día trabajado, sin terminal (solo coordinadores)
+  const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES, ['TT']);
 
   const dn = (y, m, d) => Date.UTC(y, m, d) / DAY; // m: 0-11
   const fromDn = (n) => { const t = new Date(n * DAY); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate() }; };
@@ -180,12 +181,13 @@
   // work: días trabajados; horasTrab: horas realmente trabajadas; ht/horas: cómputo del Excel (incluye bajas)
   // fest: días trabajados en sábado, domingo o festivo (si se pasa el conjunto de festivos)
   function personSummary(sched, pid, days, hoursPerShift, holidays) {
-    let work = 0, v = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0;
+    let work = 0, v = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0, tt = 0;
     for (const n of days) {
       const c = sched.code(pid, n);
-      if (isShift(c)) {
+      if (isShift(c) || c === 'TT') {
         work++;
-        if (terminalOf(c) === '4' && !c.startsWith('MT')) t4++;
+        if (c === 'TT') tt++;
+        else if (terminalOf(c) === '4' && !c.startsWith('MT')) t4++;
         if (weekday(n) >= 5 || (holidays && holidays.has(isoOf(n)))) fest++;
       } else if (c === 'V') v++;
       else if (c === 'B') b++;
@@ -193,7 +195,7 @@
       else if (c === 'FI') fi++;
     }
     const ht = work + b;
-    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, b, p, fi, t4, fest };
+    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, b, p, fi, t4, fest, tt };
   }
 
   // Resumen de un año para toda la plantilla activa

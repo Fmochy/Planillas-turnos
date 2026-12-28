@@ -167,6 +167,7 @@
   function renderLegend() {
     const items = [['M2', 'Terminal 2', 'c-t2'], ['M4', 'Terminal 4', 'c-t4'], ['MT4', 'Mañana-tarde T4', 'c-mt'],
       ['V', 'Vacaciones', 'c-v'], ['B', 'Baja', 'c-b'], ['P', 'Permiso', 'c-p'], ['FI', 'Falta injustificada', 'c-fi']];
+    if (state.people.some((p) => p.group === 'C')) items.push(['TT', 'Teletrabajo (coordinadores)', 'c-tt']);
     $('#legend').replaceChildren(...items.map(([c, t, k]) => el('span', { class: 'lg' }, el('i', { class: 'sw ' + k, text: c }), t)),
       el('span', { class: 'lg' }, el('i', { class: 'sw we', text: '' }), 'Fin de semana o festivo'));
   }
@@ -331,11 +332,11 @@
       ['Persona', ''], ['Días trab.', 'Días trabajados'], ['Horas trab.', 'Horas realmente trabajadas'],
       ['Horas cómputo', 'Como en el Excel: días trabajados + bajas, por las horas del turno'],
       ['Vacaciones', 'Días de vacaciones marcados (V)'], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
-      ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'],
+      ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
       ['Finde / fest.', 'Días trabajados en sábado, domingo o festivo'], ['Días T4', ''], ['% T4', ''], ['', ''],
     ];
     const head = el('thead', null, el('tr', null, cols.map(([h, t]) => el('th', { text: h, title: t || null }))));
-    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, fest: 0, t4: 0 };
+    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
     rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += r.s[k]; }));
     const body = el('tbody');
     for (const g of E.SECTIONS) {
@@ -368,6 +369,7 @@
           el('td', { class: 'num', text: r.s.b }),
           el('td', { class: 'num', text: r.s.p }),
           el('td', { class: 'num', text: r.s.fi }),
+          el('td', { class: 'num', text: r.p.group === 'C' ? r.s.tt : '—' }),
           el('td', { class: 'num', text: r.s.fest }),
           el('td', { class: 'num', text: isLv ? '—' : r.s.t4 }),
           el('td', { class: 'num ' + (off ? 'off' : ''), text: isLv ? '—' : `${r.pct.toFixed(0)} %` }),
@@ -376,7 +378,7 @@
     }
     const n = (v) => el('td', { class: 'num', text: v });
     const foot = el('tfoot', null, el('tr', null, el('th', { text: `Total (${rows.length} personas)` }),
-      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.b), n(totals.p), n(totals.fi), n(totals.fest), n(totals.t4), el('td'), el('td')));
+      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.b), n(totals.p), n(totals.fi), n(totals.tt), n(totals.fest), n(totals.t4), el('td'), el('td')));
     $('#yearSummary').replaceChildren(head, body, foot);
   }
   $('#sumExcel').addEventListener('click', () => {
@@ -467,6 +469,7 @@
       skipRow,
       el('div', { class: 'pk-row' }, shiftOpts.map((c) => btn(c))),
       el('div', { class: 'pk-row' }, ['V', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
+      g === 'C' ? el('div', { class: 'pk-row' }, el('button', { class: 'pk c-tt', 'data-code': 'TT', text: 'TT · Teletrabajo' })) : null,
       el('details', null, el('summary', { text: 'Otros turnos' }), el('div', { class: 'pk-row' }, others.map((c) => btn(c)))),
       el('div', { class: 'pk-row' }, btn('__auto', 'Automático', 'c-auto'), el('button', { class: 'pk c-free', 'data-close': '1', text: 'Cerrar' })),
     );
@@ -486,6 +489,7 @@
     const code = b.dataset.code;
     const { pid, a, b: end } = pickTarget;
     const p = state.people.find((x) => x.id === pid);
+    if (code === 'TT' && p.group !== 'C') return;
     const skip = end > a && $('#pkSkip').checked;
     const isos = rangeDays(p, a, end, code, skip);
     const before = { ...(state.overrides[pid] || {}) };
