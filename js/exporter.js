@@ -6,7 +6,7 @@
   const C = {
     navy: 'FF1F3864', navyText: 'FFFFFFFF', head: 'FFFFFFFF', monthHead: 'FFFF5B5B', headWe: 'FF44546A', headHol: 'FFC00000',
     t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFFF0000', vaText: 'FFFFFFFF',
-    lv: 'FF00B0F0', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
+    lv: 'FF00B0F0', zebra: 'FFF5F7FA', we: 'FFBFBFBF', hol: 'FFF8DCDC',
     secM: 'FF9BC2E6', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
     guardA: 'FF00B0F0', guardB: 'FFA9D08E', line: 'FFB4BCC8', strong: 'FF1F3864',
@@ -60,7 +60,9 @@
     };
     const mcell = r1.getCell(1);
     mcell.value = new Date(Date.UTC(y, m, 1));
-    mcell.numFmt = '[$-C0A]mmm-yy;@';
+    // El valor es la fecha (para poder reimportarlo); se muestra como texto fijo «ene-27», sin el punto que añade Excel en español
+    const ABR = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    mcell.numFmt = `"${ABR[m]}-${String(y % 100).padStart(2, '0')}"`;
     mcell.fill = solid(C.monthHead); mcell.alignment = center; mcell.border = black();
     mcell.font = { name: FONT, bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
     hc(r2.getCell(1), 'TECNICOS', C.head, 12);

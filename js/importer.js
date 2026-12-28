@@ -20,7 +20,9 @@
   const HEADERS = { 'manana': 'M', 'tarde': 'T', 'noche': 'N' };
 
   function parseSheet(ws) {
-    const a1 = val(ws.getCell(1, 1));
+    let a1 = val(ws.getCell(1, 1));
+    // Fecha guardada como número de serie de Excel (p. ej. con formato de texto fijo «ene-27»)
+    if (typeof a1 === 'number' && a1 > 36000 && a1 < 80000) a1 = new Date(Math.round((a1 - 25569) * 86400000));
     if (!(a1 instanceof Date)) return null;
     const start = E.dn(a1.getUTCFullYear(), a1.getUTCMonth(), 1);
     const y = a1.getUTCFullYear(), m = a1.getUTCMonth();
