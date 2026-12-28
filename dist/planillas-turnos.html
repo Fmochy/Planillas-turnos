@@ -290,6 +290,13 @@ a.file-btn { text-decoration: none; }
 .staff input.ended { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
 
+/* Selección de varios días */
+.grid td.cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 0 0 0 999px rgba(31,111,235,.18); }
+.grid { user-select: none; -webkit-user-select: none; }
+.pk-range { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 6px; flex-wrap: wrap; }
+.pk-range input[type=date] { padding: 3px 6px; }
+.pk-skip { display: block; font-size: 12.5px; margin-bottom: 8px; color: var(--muted); cursor: pointer; }
+
 </style>
 </head>
 <body>
@@ -344,7 +351,7 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
       </div>
       <div class="legend" id="legend"></div>
       <div class="table-wrap"><table class="grid" id="grid"></table></div>
-      <p class="muted small hint">Pulsa cualquier casilla para cambiarla a mano. Las casillas cambiadas llevan una esquina marcada; elige «Automático» para devolverlas al patrón.</p>
+      <p class="muted small hint">Pulsa cualquier casilla para cambiarla a mano, o arrastra por varios días de una persona (o Mayús+clic) para cambiarlos todos a la vez; en el móvil usa «Hasta el». Las casillas cambiadas llevan una esquina marcada; elige «Automático» para devolverlas al patrón.</p>
     </section>
 
     <section id="view-ausencias" class="view hidden">
@@ -1606,46 +1613,142 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (Number.isFinite(v) && v >= 0) { state.settings.vacQuota = v; save(); render(); }
   });
 
-  // ---------- Selector de casilla ----------
+  // ---------- Selector de casilla (uno o varios días) ----------
+  // Se puede elegir un día (clic), varios arrastrando con el ratón, o con Mayús+clic desde el último día pulsado.
+  // En el selector, «hasta el» permite alargar el cambio a más días (útil en el móvil).
   let pickTarget = null;
-  function openPicker(td) {
+  let drag = null, anchor = null, suppressClick = false;
+  const cellsOf = (pid) => [...document.querySelectorAll(`#grid td.cell[data-pid="${CSS.escape(pid)}"]`)];
+  function markRange(pid, a, b) {
+    document.querySelectorAll('#grid td.cell.sel').forEach((td) => td.classList.remove('sel'));
+    if (pid == null) return;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    cellsOf(pid).forEach((td) => { const n = Number(td.dataset.n); if (n >= lo && n <= hi) td.classList.add('sel'); });
+  }
+  // ¿Es un día en que esta persona trabajaría según su patrón?
+  function isWorkday(p, n) {
+    const iso = E.isoOf(n);
+    if (!E.inStaff(p, iso, iso)) return false;
+    if (p.type === 'lv' || p.group === 'C') return E.weekday(n) < 5 && !(state.holidays || []).includes(iso);
+    return !E.isOffCycle(p.phase, n);
+  }
+  function rangeDays(p, a, b, code, skipFree) {
+    const out = [];
+    for (let n = a; n <= b; n++) {
+      const iso = E.isoOf(n);
+      if (!E.inStaff(p, iso, iso) && code !== '__auto') continue;
+      // Las bajas cuentan todos los días; vacaciones, permisos y turnos solo sus días de trabajo
+      if (skipFree && code !== 'B' && code !== '' && code !== '__auto' && !isWorkday(p, n)) continue;
+      out.push(iso);
+    }
+    return out;
+  }
+  // Mensaje de aviso si con estas vacaciones se pasa del máximo a la vez del turno ('' si no)
+  function vacClash(p, isos) {
+    const max = state.settings.maxVac[p.group];
+    if (max == null || !isos.length) return '';
+    const ns = isos.map(E.dnOfIso);
+    const after = schedule(Math.max(...ns));
+    const members = state.people.filter((x) => x.active !== false && x.group === p.group);
+    const clash = [];
+    ns.forEach((n) => {
+      const who = members.filter((x) => after.code(x.id, n) === 'V');
+      if (who.length > max) clash.push(`${fmt(n)}: ${who.map((x) => x.name).join(', ')}`);
+    });
+    if (!clash.length) return '';
+    const list = clash.slice(0, 12).join('\n') + (clash.length > 12 ? `\n… y ${clash.length - 12} días más` : '');
+    return `Con estas vacaciones habría más de ${max} persona(s) de ${E.GROUP_NAMES[p.group].toLowerCase()} de vacaciones a la vez:\n\n${list}\n\n¿Guardarlas igualmente?`;
+  }
+  function openPicker(td, endN) {
     const pid = td.dataset.pid, n = Number(td.dataset.n);
     const p = state.people.find((x) => x.id === pid);
-    const iso = E.isoOf(n);
-    pickTarget = { pid, iso };
-    const f = E.fromDn(n);
+    const lo = endN != null ? Math.min(n, endN) : n, hi = endN != null ? Math.max(n, endN) : n;
+    pickTarget = { pid, a: lo, b: hi };
+    anchor = { pid, n: lo };
+    markRange(pid, lo, hi);
     const g = p.group;
     const shiftOpts = g === 'M' || g === 'C' ? ['M2', 'M4', 'MT4'] : g === 'T' ? ['T2', 'T4', 'MT4'] : ['N2', 'N4'];
     const others = E.SHIFT_CODES.filter((c) => !shiftOpts.includes(c) && c !== 'MT2');
     const pk = $('#picker');
     const btn = (code, label, cls) => el('button', { class: 'pk ' + (cls || cellClass(code)), 'data-code': code, text: label || code });
+    const dlabel = (x) => { const f = E.fromDn(x); return `${WD[E.weekday(x)]} ${f.d}/${f.m + 1}/${f.y}`; };
+    const until = el('input', { type: 'date', id: 'pkUntil', value: E.isoOf(hi), min: E.isoOf(lo), 'aria-label': 'Hasta el día' });
+    const skip = el('input', { type: 'checkbox', id: 'pkSkip', checked: true });
+    const count = el('span', { class: 'muted', id: 'pkCount' });
+    const skipRow = el('label', { class: 'pk-skip', title: 'Las bajas (B) se ponen en todos los días' }, skip, ' Saltar sus días libres (salvo bajas)');
+    const refresh = () => {
+      const b = until.value ? Math.max(lo, E.dnOfIso(until.value)) : lo;
+      pickTarget.b = b;
+      markRange(pid, lo, b);
+      const total = b - lo + 1;
+      const work = rangeDays(p, lo, b, 'V', true).length;
+      count.textContent = total > 1 ? `${total} días · ${work} de trabajo` : '';
+      skipRow.classList.toggle('hidden', total <= 1);
+    };
+    until.addEventListener('change', refresh);
     pk.replaceChildren(
-      el('div', { class: 'pk-title' }, el('strong', { text: p.name }), ` · ${WD[E.weekday(n)]} ${f.d}/${f.m + 1}/${f.y}`),
+      el('div', { class: 'pk-title' }, el('strong', { text: p.name }), ` · ${dlabel(lo)}`),
+      el('div', { class: 'pk-range' }, el('span', { text: 'Hasta el' }), until, count),
+      skipRow,
       el('div', { class: 'pk-row' }, shiftOpts.map((c) => btn(c))),
       el('div', { class: 'pk-row' }, ['V', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
       el('details', null, el('summary', { text: 'Otros turnos' }), el('div', { class: 'pk-row' }, others.map((c) => btn(c)))),
       el('div', { class: 'pk-row' }, btn('__auto', 'Automático', 'c-auto'), el('button', { class: 'pk c-free', 'data-close': '1', text: 'Cerrar' })),
     );
+    refresh();
     pk.classList.remove('hidden');
     const r = td.getBoundingClientRect();
     const w = pk.offsetWidth, h = pk.offsetHeight;
     let left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
     let top = r.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
     pk.style.left = left + 'px'; pk.style.top = top + 'px';
-    const first = pk.querySelector('button'); if (first) first.focus();
+    const first = pk.querySelector('.pk-row button'); if (first) first.focus();
   }
-  function closePicker() { $('#picker').classList.add('hidden'); pickTarget = null; }
+  function closePicker() { $('#picker').classList.add('hidden'); pickTarget = null; markRange(null); }
   $('#picker').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !pickTarget) return;
     if (b.dataset.close) return closePicker();
     const code = b.dataset.code;
-    const { pid, iso } = pickTarget;
+    const { pid, a, b: end } = pickTarget;
+    const p = state.people.find((x) => x.id === pid);
+    const skip = end > a && $('#pkSkip').checked;
+    const isos = rangeDays(p, a, end, code, skip);
+    const before = { ...(state.overrides[pid] || {}) };
     state.overrides[pid] = state.overrides[pid] || {};
-    if (code === '__auto') delete state.overrides[pid][iso];
-    else state.overrides[pid][iso] = code;
+    isos.forEach((iso) => { if (code === '__auto') delete state.overrides[pid][iso]; else state.overrides[pid][iso] = code; });
+    if (code === 'V') {
+      // Aviso si coincide con demasiadas vacaciones del mismo turno
+      const clash = vacClash(p, isos);
+      if (clash && !confirm(clash)) { state.overrides[pid] = before; closePicker(); toast('No se han guardado las vacaciones'); return; }
+    }
     save(); closePicker(); render();
+    if (isos.length > 1) toast(`${p.name}: ${code === '__auto' ? 'automático' : code || 'libre'} en ${isos.length} días`);
   });
-  $('#grid').addEventListener('click', (e) => { const td = e.target.closest('td.cell'); if (td) openPicker(td); });
+  // Arrastrar con el ratón para elegir varios días seguidos de la misma persona
+  $('#grid').addEventListener('mousedown', (e) => {
+    const td = e.target.closest('td.cell'); if (!td || e.button !== 0) return;
+    e.preventDefault();
+    const n = Number(td.dataset.n);
+    const start = e.shiftKey && anchor && anchor.pid === td.dataset.pid ? anchor.n : n;
+    drag = { td: e.shiftKey && anchor && anchor.pid === td.dataset.pid ? cellsOf(td.dataset.pid).find((c) => Number(c.dataset.n) === start) || td : td, pid: td.dataset.pid, a: start, b: n };
+    markRange(drag.pid, drag.a, drag.b);
+  });
+  $('#grid').addEventListener('mouseover', (e) => {
+    if (!drag) return;
+    const td = e.target.closest('td.cell'); if (!td || td.dataset.pid !== drag.pid) return;
+    drag.b = Number(td.dataset.n);
+    markRange(drag.pid, drag.a, drag.b);
+  });
+  document.addEventListener('mouseup', () => {
+    if (!drag) return;
+    const d = drag; drag = null; suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    openPicker(d.td, d.b);
+  });
+  $('#grid').addEventListener('click', (e) => {
+    if (suppressClick) return;
+    const td = e.target.closest('td.cell'); if (td) openPicker(td);
+  });
   $('#grid').addEventListener('keydown', (e) => { const td = e.target.closest('td.cell'); if (td && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPicker(td); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePicker(); });
   document.addEventListener('mousedown', (e) => { if (!e.target.closest('#picker') && !e.target.closest('td.cell')) closePicker(); });

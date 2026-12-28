@@ -281,3 +281,10 @@ a.file-btn { text-decoration: none; }
 /* Fecha de fin de un técnico */
 .staff input.ended { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
+
+/* Selección de varios días */
+.grid td.cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 0 0 0 999px rgba(31,111,235,.18); }
+.grid { user-select: none; -webkit-user-select: none; }
+.pk-range { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 6px; flex-wrap: wrap; }
+.pk-range input[type=date] { padding: 3px 6px; }
+.pk-skip { display: block; font-size: 12.5px; margin-bottom: 8px; color: var(--muted); cursor: pointer; }
