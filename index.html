@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <!-- /web-only -->
-  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/styles.css?v=10">
 </head>
 <body>
   <header class="top">
@@ -78,7 +78,8 @@
           <label>Persona <select id="absPerson" required></select></label>
           <label>Tipo
             <select id="absType">
-              <option value="V">V · Vacaciones</option>
+              <option value="V">V · Vacaciones (de este año)</option>
+              <option value="VA">VA · Vacaciones del año anterior</option>
               <option value="B">B · Baja</option>
               <option value="P">P · Permiso</option>
               <option value="FI">FI · Falta injustificada</option>
@@ -213,9 +214,9 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="lib/exceljs.min.js"></script>
-  <script src="js/engine.js?v=9"></script>
-  <script src="js/importer.js?v=9"></script>
-  <script src="js/exporter.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/engine.js?v=10"></script>
+  <script src="js/importer.js?v=10"></script>
+  <script src="js/exporter.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

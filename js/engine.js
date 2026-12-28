@@ -13,7 +13,9 @@
   const SECTIONS = ['M', 'T', 'N', 'C'];
   const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE', C: 'COORDINADORES' };
   const SHIFT_CODES = ['M2', 'M4', 'MT2', 'MT4', 'T2', 'T4', 'N2', 'N4'];
-  const ABSENCE_CODES = ['V', 'B', 'P', 'FI'];
+  // VA = vacaciones del año anterior: se disfrutan este año pero cuentan para el cupo del año pasado
+  const ABSENCE_CODES = ['V', 'VA', 'B', 'P', 'FI'];
+  const isVac = (c) => c === 'V' || c === 'VA';
   // TT = teletrabajo: cuenta como día trabajado, sin terminal (solo coordinadores)
   const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES, ['TT']);
 
@@ -181,7 +183,7 @@
   // work: días trabajados; horasTrab: horas realmente trabajadas; ht/horas: cómputo del Excel (incluye bajas)
   // fest: días trabajados en sábado, domingo o festivo (si se pasa el conjunto de festivos)
   function personSummary(sched, pid, days, hoursPerShift, holidays) {
-    let work = 0, v = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0, tt = 0;
+    let work = 0, v = 0, va = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0, tt = 0;
     for (const n of days) {
       const c = sched.code(pid, n);
       if (isShift(c) || c === 'TT') {
@@ -190,12 +192,13 @@
         else if (terminalOf(c) === '4' && !c.startsWith('MT')) t4++;
         if (weekday(n) >= 5 || (holidays && holidays.has(isoOf(n)))) fest++;
       } else if (c === 'V') v++;
+      else if (c === 'VA') va++;
       else if (c === 'B') b++;
       else if (c === 'P') p++;
       else if (c === 'FI') fi++;
     }
     const ht = work + b;
-    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, b, p, fi, t4, fest, tt };
+    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, va, vTot: v + va, b, p, fi, t4, fest, tt };
   }
 
   // Resumen de un año para toda la plantilla activa
@@ -215,7 +218,11 @@
       const ended = en != null && en < y1 ? en : null;
       const a = joined != null ? joined : y0, b = ended != null ? ended : y1;
       const quota = b < a ? 0 : (joined == null && ended == null) ? quotaBase : Math.round((quotaBase * (b - a + 1)) / (y1 - y0 + 1));
-      return { p, s, quotaBase, quota, joined, ended, left: quota - s.v, pct: s.work ? (100 * s.t4) / s.work : 0 };
+      // Vacaciones de este año = V de este año + VA puestas el año siguiente
+      let vaNext = 0;
+      for (let n = y1 + 1; n <= dn(y + 1, 11, 31); n++) if (sched.code(p.id, n) === 'VA') vaNext++;
+      const vac = s.v + vaNext;
+      return { p, s, quotaBase, quota, joined, ended, vac, vaNext, vaPrev: s.va, left: quota - vac, pct: s.work ? (100 * s.t4) / s.work : 0 };
     });
   }
 
@@ -236,7 +243,7 @@
   }
 
   const api = {
-    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, inStaff, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
+    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, inStaff, SHIFT_CODES, ABSENCE_CODES, ALL_CODES, isVac,
     dn, fromDn, weekday, isoOf, dnOfIso, mod, daysInMonth, isOffCycle, shiftGroups, terminalOf, isShift,
     guardLetter, compute, personSummary, yearSummary, dayTotals,
   };

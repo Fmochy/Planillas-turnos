@@ -143,7 +143,7 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .c-p { background: var(--p) !important; }
 .c-fi { background: var(--fi) !important; color: #fff !important; }
 .c-mt { background: var(--mt) !important; color: #000 !important; }
-.grid tr.lv th.name, .grid tr.lv td.cell:not(.we):not(.c-t2):not(.c-t4):not(.c-mt):not(.c-v):not(.c-b):not(.c-p):not(.c-fi):not(.c-tt) { background: var(--lv); }
+.grid tr.lv th.name, .grid tr.lv td.cell:not(.we):not(.c-t2):not(.c-t4):not(.c-mt):not(.c-v):not(.c-b):not(.c-p):not(.c-fi):not(.c-tt):not(.c-va) { background: var(--lv); }
 .sw.we { background: var(--we); min-height: 16px; }
 .grid td.ov::after {
   content: ""; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 7px 7px 0;
@@ -307,6 +307,10 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
 .c-tt { background: var(--tt) !important; color: #000 !important; }
 .pk.c-tt { min-width: 140px; }
 
+/* Vacaciones del año anterior */
+.c-va { background: #f4b6b6 !important; color: #9c0006 !important; }
+.pk-note { font-size: 11.5px; margin: -2px 0 8px; }
+
 </style>
 </head>
 <body>
@@ -375,7 +379,8 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
           <label>Persona <select id="absPerson" required></select></label>
           <label>Tipo
             <select id="absType">
-              <option value="V">V · Vacaciones</option>
+              <option value="V">V · Vacaciones (de este año)</option>
+              <option value="VA">VA · Vacaciones del año anterior</option>
               <option value="B">B · Baja</option>
               <option value="P">P · Permiso</option>
               <option value="FI">FI · Falta injustificada</option>
@@ -572,7 +577,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const SECTIONS = ['M', 'T', 'N', 'C'];
   const GROUP_NAMES = { M: 'MAÑANA', T: 'TARDE', N: 'NOCHE', C: 'COORDINADORES' };
   const SHIFT_CODES = ['M2', 'M4', 'MT2', 'MT4', 'T2', 'T4', 'N2', 'N4'];
-  const ABSENCE_CODES = ['V', 'B', 'P', 'FI'];
+  // VA = vacaciones del año anterior: se disfrutan este año pero cuentan para el cupo del año pasado
+  const ABSENCE_CODES = ['V', 'VA', 'B', 'P', 'FI'];
+  const isVac = (c) => c === 'V' || c === 'VA';
   // TT = teletrabajo: cuenta como día trabajado, sin terminal (solo coordinadores)
   const ALL_CODES = SHIFT_CODES.concat(ABSENCE_CODES, ['TT']);
 
@@ -740,7 +747,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // work: días trabajados; horasTrab: horas realmente trabajadas; ht/horas: cómputo del Excel (incluye bajas)
   // fest: días trabajados en sábado, domingo o festivo (si se pasa el conjunto de festivos)
   function personSummary(sched, pid, days, hoursPerShift, holidays) {
-    let work = 0, v = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0, tt = 0;
+    let work = 0, v = 0, va = 0, b = 0, p = 0, fi = 0, t4 = 0, fest = 0, tt = 0;
     for (const n of days) {
       const c = sched.code(pid, n);
       if (isShift(c) || c === 'TT') {
@@ -749,12 +756,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         else if (terminalOf(c) === '4' && !c.startsWith('MT')) t4++;
         if (weekday(n) >= 5 || (holidays && holidays.has(isoOf(n)))) fest++;
       } else if (c === 'V') v++;
+      else if (c === 'VA') va++;
       else if (c === 'B') b++;
       else if (c === 'P') p++;
       else if (c === 'FI') fi++;
     }
     const ht = work + b;
-    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, b, p, fi, t4, fest, tt };
+    return { work, horasTrab: work * hoursPerShift, ht, horas: ht * hoursPerShift, v, va, vTot: v + va, b, p, fi, t4, fest, tt };
   }
 
   // Resumen de un año para toda la plantilla activa
@@ -774,7 +782,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const ended = en != null && en < y1 ? en : null;
       const a = joined != null ? joined : y0, b = ended != null ? ended : y1;
       const quota = b < a ? 0 : (joined == null && ended == null) ? quotaBase : Math.round((quotaBase * (b - a + 1)) / (y1 - y0 + 1));
-      return { p, s, quotaBase, quota, joined, ended, left: quota - s.v, pct: s.work ? (100 * s.t4) / s.work : 0 };
+      // Vacaciones de este año = V de este año + VA puestas el año siguiente
+      let vaNext = 0;
+      for (let n = y1 + 1; n <= dn(y + 1, 11, 31); n++) if (sched.code(p.id, n) === 'VA') vaNext++;
+      const vac = s.v + vaNext;
+      return { p, s, quotaBase, quota, joined, ended, vac, vaNext, vaPrev: s.va, left: quota - vac, pct: s.work ? (100 * s.t4) / s.work : 0 };
     });
   }
 
@@ -795,7 +807,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   const api = {
-    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, inStaff, SHIFT_CODES, ABSENCE_CODES, ALL_CODES,
+    DAY, REF, GROUPS, SECTIONS, GROUP_NAMES, lvCode, inStaff, SHIFT_CODES, ABSENCE_CODES, ALL_CODES, isVac,
     dn, fromDn, weekday, isoOf, dnOfIso, mod, daysInMonth, isOffCycle, shiftGroups, terminalOf, isShift,
     guardLetter, compute, personSummary, yearSummary, dayTotals,
   };
@@ -997,7 +1009,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   const C = {
     navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
-    t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6',
+    t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFF4B6B6', vaText: 'FF9C0006',
     lv: 'FFDDEBF7', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
     secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
@@ -1012,7 +1024,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function codeFill(code) {
     if (!code) return null;
     if (E.isShift(code)) return E.terminalOf(code) === '4' ? C.t4 : C.t2;
-    return { V: C.v, B: C.b, P: C.p, FI: C.fi, TT: C.tt }[code] || null;
+    return { V: C.v, VA: C.va, B: C.b, P: C.p, FI: C.fi, TT: C.tt }[code] || null;
   }
   const whiteText = (code) => code === 'V' || code === 'FI';
 
@@ -1113,12 +1125,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           c.value = code || null;
           c.alignment = center;
           c.border = box();
-          c.font = { name: FONT, size: 9, bold: !!code, color: { argb: whiteText(code) ? 'FFFFFFFF' : 'FF000000' } };
+          c.font = { name: FONT, size: 9, bold: !!code, color: { argb: whiteText(code) ? 'FFFFFFFF' : code === 'VA' ? C.vaText : 'FF000000' } };
           const f = codeFill(code) || (isWe(n) ? C.we : base);
           if (f) c.fill = solid(f);
         });
         const s = E.personSummary(sched, p.id, days, state.settings.hoursPerShift || 8, hol);
-        [s.ht, s.horas, s.v, s.b, s.t4].forEach((v, k) => {
+        [s.ht, s.horas, s.vTot, s.b, s.t4].forEach((v, k) => {
           const c = pr.getCell(sumCol + k);
           c.value = v; c.alignment = center; c.border = box(); c.fill = solid(C.sumBody);
           c.font = { name: FONT, size: 9, bold: k === 0 };
@@ -1157,7 +1169,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const lt = ws.getRow(r++).getCell(1);
     lt.value = 'LEYENDA'; lt.font = { name: FONT, bold: true, size: 10, color: { argb: C.strong } };
     const legend = [['M2', 'Terminal 2 (M2 · T2 · N2)', C.t2], ['M4', 'Terminal 4 (M4 · T4 · N4 · MT4)', C.t4],
-      ['V', 'Vacaciones', C.v], ['B', 'Baja', C.b], ['P', 'Permiso', C.p], ['FI', 'Falta injustificada', C.fi],
+      ['V', 'Vacaciones', C.v], ['VA', 'Vacaciones del año anterior', C.va], ['B', 'Baja', C.b], ['P', 'Permiso', C.p], ['FI', 'Falta injustificada', C.fi],
       ['', 'Lunes a viernes', C.lv], ['', 'Fin de semana o festivo', C.we]];
     if (people.some((p) => p.group === 'C')) legend.push(['TT', 'Teletrabajo (coordinadores)', C.tt]);
     legend.forEach(([code, txt, f], i) => {
@@ -1186,7 +1198,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     });
     const cols = [
       ['Persona', 30], ['Alta', 11], ['Fin', 11], ['Días trabajados', 11], ['Horas trabajadas', 11], ['Horas cómputo', 11], ['Vacaciones', 11],
-      ['Cupo', 8], ['Quedan', 8], ['Bajas', 8], ['Permisos', 9], ['Faltas', 8], ['Teletrabajo', 11], ['Finde / festivos', 11], ['Días T4', 9], ['% T4', 8],
+      ['Cupo', 8], ['Quedan', 8], [`VA de ${y - 1}`, 9], ['Bajas', 8], ['Permisos', 9], ['Faltas', 8], ['Teletrabajo', 11], ['Finde / festivos', 11], ['Días T4', 9], ['% T4', 8],
     ];
     cols.forEach(([, w], i) => { ws.getColumn(i + 1).width = w; });
     ws.mergeCells(1, 1, 1, cols.length);
@@ -1204,7 +1216,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     });
     const rows = E.yearSummary(state, sched, y);
     let r = 3;
-    const tot = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
+    const tot = { work: 0, horasTrab: 0, horas: 0, v: 0, va: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
     for (const g of E.SECTIONS) {
       const gr = rows.filter((x) => x.p.group === g);
       if (!gr.length) continue;
@@ -1215,8 +1227,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       row.getCell(1).alignment = { vertical: 'middle', indent: 1 };
       gr.forEach((x, idx) => {
         const s = x.s; const lv = x.p.type === 'lv';
-        Object.keys(tot).forEach((k) => { tot[k] += s[k]; });
-        const vals = [lv ? `${x.p.name}  (L-V)` : x.p.name, x.joined != null ? new Date(x.joined * E.DAY) : '', x.ended != null ? new Date(x.ended * E.DAY) : '', s.work, s.horasTrab, s.horas, s.v, x.quota, x.left, s.b, s.p, s.fi, x.p.group === 'C' ? s.tt : '—', s.fest,
+        Object.keys(tot).forEach((k) => { tot[k] += k === 'v' ? x.vac : s[k]; });
+        const vals = [lv ? `${x.p.name}  (L-V)` : x.p.name, x.joined != null ? new Date(x.joined * E.DAY) : '', x.ended != null ? new Date(x.ended * E.DAY) : '', s.work, s.horasTrab, s.horas, x.vac, x.quota, x.left, s.va || '', s.b, s.p, s.fi, x.p.group === 'C' ? s.tt : '—', s.fest,
           lv ? '—' : s.t4, lv ? '—' : Math.round(x.pct) / 100];
         const pr = ws.getRow(r++); pr.height = 17;
         const base = lv ? C.lv : idx % 2 ? C.zebra : null;
@@ -1227,7 +1239,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           c.alignment = i ? center : { vertical: 'middle', indent: 1 };
           if (base) c.fill = solid(base);
         });
-        pr.getCell(16).numFmt = '0%';
+        pr.getCell(17).numFmt = '0%';
         pr.getCell(2).numFmt = 'dd/mm/yyyy';
         pr.getCell(3).numFmt = 'dd/mm/yyyy';
         const left = pr.getCell(9);
@@ -1236,7 +1248,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       });
     }
     const fr = ws.getRow(r); fr.height = 20;
-    const fv = [`TOTAL (${rows.length} personas)`, '', '', tot.work, tot.horasTrab, tot.horas, tot.v, '', '', tot.b, tot.p, tot.fi, tot.tt, tot.fest, tot.t4, ''];
+    const fv = [`TOTAL (${rows.length} personas)`, '', '', tot.work, tot.horasTrab, tot.horas, tot.v, '', '', tot.va, tot.b, tot.p, tot.fi, tot.tt, tot.fest, tot.t4, ''];
     fv.forEach((v, i) => {
       const c = fr.getCell(i + 1);
       c.value = v; c.fill = solid(C.totHead); c.font = { name: FONT, bold: true, size: 10 };
@@ -1244,7 +1256,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       c.border = { ...box(), top: side(C.strong, 'medium') };
     });
     const note = ws.getRow(r + 2).getCell(1);
-    note.value = 'Horas cómputo = (días trabajados + bajas) × horas por turno, como en el cuadrante original. Finde / festivos = días trabajados en sábado, domingo o festivo. Si alguien empezó o terminó durante el año (columnas Alta y Fin), su cupo de vacaciones es proporcional.';
+    note.value = 'Horas cómputo = (días trabajados + bajas) × horas por turno, como en el cuadrante original. Finde / festivos = días trabajados en sábado, domingo o festivo. Vacaciones = V del año más las VA disfrutadas el año siguiente; la columna «VA» son días disfrutados este año que cuentan para el anterior. Si alguien empezó o terminó durante el año (columnas Alta y Fin), su cupo de vacaciones es proporcional.';
     note.font = { name: FONT, size: 9, italic: true, color: { argb: 'FF595959' } };
     ws.pageSetup = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true };
   }
@@ -1441,7 +1453,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   function renderLegend() {
     const items = [['M2', 'Terminal 2', 'c-t2'], ['M4', 'Terminal 4', 'c-t4'], ['MT4', 'Mañana-tarde T4', 'c-mt'],
-      ['V', 'Vacaciones', 'c-v'], ['B', 'Baja', 'c-b'], ['P', 'Permiso', 'c-p'], ['FI', 'Falta injustificada', 'c-fi']];
+      ['V', 'Vacaciones', 'c-v'], ['VA', 'Vacaciones del año anterior', 'c-va'], ['B', 'Baja', 'c-b'], ['P', 'Permiso', 'c-p'], ['FI', 'Falta injustificada', 'c-fi']];
     if (state.people.some((p) => p.group === 'C')) items.push(['TT', 'Teletrabajo (coordinadores)', 'c-tt']);
     $('#legend').replaceChildren(...items.map(([c, t, k]) => el('span', { class: 'lg' }, el('i', { class: 'sw ' + k, text: c }), t)),
       el('span', { class: 'lg' }, el('i', { class: 'sw we', text: '' }), 'Fin de semana o festivo'));
@@ -1494,7 +1506,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           }));
         });
         const s = E.personSummary(sched, p.id, days, state.settings.hoursPerShift);
-        [s.ht, s.horas, s.v, s.b, s.t4].forEach((v) => tr.append(el('td', { class: 'sum', text: v })));
+        [s.ht, s.horas, s.vTot, s.b, s.t4].forEach((v) => tr.append(el('td', { class: 'sum', text: v })));
         tbody.append(tr);
       }
     }
@@ -1529,7 +1541,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const tr2 = (tr, text, cls) => tr.append(el('td', { class: cls, text }));
   function vacCount(sched, people, n) {
     const c = { M: 0, T: 0, N: 0 };
-    for (const p of people) if (sched.code(p.id, n) === 'V') c[p.group]++;
+    for (const p of people) if (E.isVac(sched.code(p.id, n))) c[p.group]++;
     return c;
   }
 
@@ -1563,7 +1575,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       Array.from({ length: 31 }, (_, i) => el('th', { class: 'day' }, el('div', { class: 'dnum', text: i + 1 }))),
       ['Trab.', 'Horas', 'V', 'B', 'P', 'FI', 'T4'].map((h) => el('th', { class: 'sum', text: h }))));
     const tbody = el('tbody');
-    const keys = ['work', 'horasTrab', 'v', 'b', 'p', 'fi', 't4'];
+    const keys = ['work', 'horasTrab', 'vTot', 'b', 'p', 'fi', 't4'];
     const tot = Object.fromEntries(keys.map((k) => [k, 0]));
     for (let m = 0; m < 12; m++) {
       const nd = E.daysInMonth(y, m);
@@ -1590,7 +1602,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // ---------- Resumen anual ----------
   function renderSummary(y) {
     ensureGenStart(y, 0);
-    const sched = schedule(E.dn(y, 11, 31));
+    const sched = schedule(E.dn(y + 1, 11, 31)); // incluye el año siguiente por las VA
     const days = []; for (let n = E.dn(y, 0, 1); n <= E.dn(y, 11, 31); n++) days.push(n);
     const active = state.people.filter((p) => p.active !== false && E.inStaff(p, `${y}-01-01`, `${y}-12-31`));
     const quotaDef = state.settings.vacQuota;
@@ -1606,13 +1618,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const cols = [
       ['Persona', ''], ['Días trab.', 'Días trabajados'], ['Horas trab.', 'Horas realmente trabajadas'],
       ['Horas cómputo', 'Como en el Excel: días trabajados + bajas, por las horas del turno'],
-      ['Vacaciones', 'Días de vacaciones marcados (V)'], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
-      ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
+      ['Vacaciones', `Vacaciones que cuentan para ${y}: las V de ${y} más las VA disfrutadas en ${y + 1}`], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
+      [`VA de ${y - 1}`, `Vacaciones disfrutadas en ${y} que cuentan para ${y - 1} (VA); no gastan cupo de ${y}`], ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
       ['Finde / fest.', 'Días trabajados en sábado, domingo o festivo'], ['Días T4', ''], ['% T4', ''], ['', ''],
     ];
     const head = el('thead', null, el('tr', null, cols.map(([h, t]) => el('th', { text: h, title: t || null }))));
-    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
-    rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += r.s[k]; }));
+    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, va: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
+    rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += k === 'v' ? r.vac : r.s[k]; }));
     const body = el('tbody');
     for (const g of E.SECTIONS) {
       const gr = rows.filter((r) => r.p.group === g);
@@ -1638,9 +1650,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           el('td', { class: 'num', text: r.s.work }),
           el('td', { class: 'num', text: r.s.horasTrab }),
           el('td', { class: 'num muted', text: r.s.horas }),
-          el('td', { class: 'num', text: r.s.v }),
+          el('td', { class: 'num', title: r.vaNext ? `${r.s.v} en ${y} + ${r.vaNext} VA en ${y + 1}` : null }, String(r.vac), r.vaNext ? el('small', { class: 'prop', text: ` (${r.vaNext} en ${y + 1})` }) : null),
           el('td', { class: 'nowrap' }, qi, r.joined != null || r.ended != null ? el('small', { class: 'prop', text: `→ ${quota}`, title: 'Proporcional al tiempo en plantilla' }) : null),
           el('td', { class: 'num ' + (left < 0 ? 'neg' : left <= 3 ? 'low' : ''), text: left }),
+          el('td', { class: 'num muted', text: r.s.va || '' }),
           el('td', { class: 'num', text: r.s.b }),
           el('td', { class: 'num', text: r.s.p }),
           el('td', { class: 'num', text: r.s.fi }),
@@ -1653,7 +1666,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     const n = (v) => el('td', { class: 'num', text: v });
     const foot = el('tfoot', null, el('tr', null, el('th', { text: `Total (${rows.length} personas)` }),
-      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.b), n(totals.p), n(totals.fi), n(totals.tt), n(totals.fest), n(totals.t4), el('td'), el('td')));
+      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.va), n(totals.b), n(totals.p), n(totals.fi), n(totals.tt), n(totals.fest), n(totals.t4), el('td'), el('td')));
     $('#yearSummary').replaceChildren(head, body, foot);
   }
   $('#sumExcel').addEventListener('click', () => {
@@ -1704,7 +1717,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const members = state.people.filter((x) => x.active !== false && x.group === p.group);
     const clash = [];
     ns.forEach((n) => {
-      const who = members.filter((x) => after.code(x.id, n) === 'V');
+      const who = members.filter((x) => E.isVac(after.code(x.id, n)));
       if (who.length > max) clash.push(`${fmt(n)}: ${who.map((x) => x.name).join(', ')}`);
     });
     if (!clash.length) return '';
@@ -1743,7 +1756,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       el('div', { class: 'pk-range' }, el('span', { text: 'Hasta el' }), until, count),
       skipRow,
       el('div', { class: 'pk-row' }, shiftOpts.map((c) => btn(c))),
-      el('div', { class: 'pk-row' }, ['V', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
+      el('div', { class: 'pk-row' }, ['V', 'VA', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
+      el('div', { class: 'pk-note muted' }, `V = vacaciones de ${E.fromDn(lo).y} · VA = del año anterior (${E.fromDn(lo).y - 1})`),
       g === 'C' ? el('div', { class: 'pk-row' }, el('button', { class: 'pk c-tt', 'data-code': 'TT', text: 'TT · Teletrabajo' })) : null,
       el('details', null, el('summary', { text: 'Otros turnos' }), el('div', { class: 'pk-row' }, others.map((c) => btn(c)))),
       el('div', { class: 'pk-row' }, btn('__auto', 'Automático', 'c-auto'), el('button', { class: 'pk c-free', 'data-close': '1', text: 'Cerrar' })),
@@ -1770,7 +1784,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const before = { ...(state.overrides[pid] || {}) };
     state.overrides[pid] = state.overrides[pid] || {};
     isos.forEach((iso) => { if (code === '__auto') delete state.overrides[pid][iso]; else state.overrides[pid][iso] = code; });
-    if (code === 'V') {
+    if (E.isVac(code)) {
       // Aviso si coincide con demasiadas vacaciones del mismo turno
       const clash = vacClash(p, isos);
       if (clash && !confirm(clash)) { state.overrides[pid] = before; closePicker(); toast('No se han guardado las vacaciones'); return; }
@@ -1944,14 +1958,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!onlyWork || E.isShift(sched.code(pid, n))) { state.overrides[pid][iso] = code; count++; }
       else if (saved[iso] != null && !E.ABSENCE_CODES.includes(saved[iso])) state.overrides[pid][iso] = saved[iso];
     }
-    if (code === 'V' && count) {
+    if (E.isVac(code) && count) {
       const after = schedule(b);
       const members = state.people.filter((x) => x.active !== false && x.group === p.group);
       const max = state.settings.maxVac[p.group];
       const clash = [];
       for (let n = a; n <= b; n++) {
-        if (after.code(pid, n) !== 'V') continue;
-        const who = members.filter((x) => after.code(x.id, n) === 'V');
+        if (after.code(pid, n) !== code) continue;
+        const who = members.filter((x) => E.isVac(after.code(x.id, n)));
         if (who.length > max) clash.push(`${fmt(n)}: ${who.map((x) => x.name).join(', ')}`);
       }
       if (clash.length) {
@@ -2064,7 +2078,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const lastY = Math.max(...months.map((x) => x.y), ...(summaryYears || []));
     const last = summaryYears && summaryYears.length ? { y: lastY, m: 11 } : months[months.length - 1];
     if (months.length) ensureGenStart(months[0].y, months[0].m); else ensureGenStart(lastY, 0);
-    const sched = schedule(E.dn(last.y, last.m, E.daysInMonth(last.y, last.m)));
+    const sched = schedule(summaryYears && summaryYears.length ? E.dn(lastY + 1, 11, 31) : E.dn(last.y, last.m, E.daysInMonth(last.y, last.m)));
     try { await window.Exporter.exportMonths(state, sched, months, MONTHS, filename, summaryYears || []); }
     catch (err) { console.error(err); alert('No se pudo generar el Excel: ' + err.message); }
   }

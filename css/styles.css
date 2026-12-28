@@ -135,7 +135,7 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .c-p { background: var(--p) !important; }
 .c-fi { background: var(--fi) !important; color: #fff !important; }
 .c-mt { background: var(--mt) !important; color: #000 !important; }
-.grid tr.lv th.name, .grid tr.lv td.cell:not(.we):not(.c-t2):not(.c-t4):not(.c-mt):not(.c-v):not(.c-b):not(.c-p):not(.c-fi):not(.c-tt) { background: var(--lv); }
+.grid tr.lv th.name, .grid tr.lv td.cell:not(.we):not(.c-t2):not(.c-t4):not(.c-mt):not(.c-v):not(.c-b):not(.c-p):not(.c-fi):not(.c-tt):not(.c-va) { background: var(--lv); }
 .sw.we { background: var(--we); min-height: 16px; }
 .grid td.ov::after {
   content: ""; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 7px 7px 0;
@@ -298,3 +298,7 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
 /* Teletrabajo (coordinadores) */
 .c-tt { background: var(--tt) !important; color: #000 !important; }
 .pk.c-tt { min-width: 140px; }
+
+/* Vacaciones del año anterior */
+.c-va { background: #f4b6b6 !important; color: #9c0006 !important; }
+.pk-note { font-size: 11.5px; margin: -2px 0 8px; }

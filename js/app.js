@@ -166,7 +166,7 @@
 
   function renderLegend() {
     const items = [['M2', 'Terminal 2', 'c-t2'], ['M4', 'Terminal 4', 'c-t4'], ['MT4', 'Mañana-tarde T4', 'c-mt'],
-      ['V', 'Vacaciones', 'c-v'], ['B', 'Baja', 'c-b'], ['P', 'Permiso', 'c-p'], ['FI', 'Falta injustificada', 'c-fi']];
+      ['V', 'Vacaciones', 'c-v'], ['VA', 'Vacaciones del año anterior', 'c-va'], ['B', 'Baja', 'c-b'], ['P', 'Permiso', 'c-p'], ['FI', 'Falta injustificada', 'c-fi']];
     if (state.people.some((p) => p.group === 'C')) items.push(['TT', 'Teletrabajo (coordinadores)', 'c-tt']);
     $('#legend').replaceChildren(...items.map(([c, t, k]) => el('span', { class: 'lg' }, el('i', { class: 'sw ' + k, text: c }), t)),
       el('span', { class: 'lg' }, el('i', { class: 'sw we', text: '' }), 'Fin de semana o festivo'));
@@ -219,7 +219,7 @@
           }));
         });
         const s = E.personSummary(sched, p.id, days, state.settings.hoursPerShift);
-        [s.ht, s.horas, s.v, s.b, s.t4].forEach((v) => tr.append(el('td', { class: 'sum', text: v })));
+        [s.ht, s.horas, s.vTot, s.b, s.t4].forEach((v) => tr.append(el('td', { class: 'sum', text: v })));
         tbody.append(tr);
       }
     }
@@ -254,7 +254,7 @@
   const tr2 = (tr, text, cls) => tr.append(el('td', { class: cls, text }));
   function vacCount(sched, people, n) {
     const c = { M: 0, T: 0, N: 0 };
-    for (const p of people) if (sched.code(p.id, n) === 'V') c[p.group]++;
+    for (const p of people) if (E.isVac(sched.code(p.id, n))) c[p.group]++;
     return c;
   }
 
@@ -288,7 +288,7 @@
       Array.from({ length: 31 }, (_, i) => el('th', { class: 'day' }, el('div', { class: 'dnum', text: i + 1 }))),
       ['Trab.', 'Horas', 'V', 'B', 'P', 'FI', 'T4'].map((h) => el('th', { class: 'sum', text: h }))));
     const tbody = el('tbody');
-    const keys = ['work', 'horasTrab', 'v', 'b', 'p', 'fi', 't4'];
+    const keys = ['work', 'horasTrab', 'vTot', 'b', 'p', 'fi', 't4'];
     const tot = Object.fromEntries(keys.map((k) => [k, 0]));
     for (let m = 0; m < 12; m++) {
       const nd = E.daysInMonth(y, m);
@@ -315,7 +315,7 @@
   // ---------- Resumen anual ----------
   function renderSummary(y) {
     ensureGenStart(y, 0);
-    const sched = schedule(E.dn(y, 11, 31));
+    const sched = schedule(E.dn(y + 1, 11, 31)); // incluye el año siguiente por las VA
     const days = []; for (let n = E.dn(y, 0, 1); n <= E.dn(y, 11, 31); n++) days.push(n);
     const active = state.people.filter((p) => p.active !== false && E.inStaff(p, `${y}-01-01`, `${y}-12-31`));
     const quotaDef = state.settings.vacQuota;
@@ -331,13 +331,13 @@
     const cols = [
       ['Persona', ''], ['Días trab.', 'Días trabajados'], ['Horas trab.', 'Horas realmente trabajadas'],
       ['Horas cómputo', 'Como en el Excel: días trabajados + bajas, por las horas del turno'],
-      ['Vacaciones', 'Días de vacaciones marcados (V)'], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
-      ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
+      ['Vacaciones', `Vacaciones que cuentan para ${y}: las V de ${y} más las VA disfrutadas en ${y + 1}`], ['Cupo', 'Días de vacaciones al año'], ['Quedan', 'Vacaciones pendientes'],
+      [`VA de ${y - 1}`, `Vacaciones disfrutadas en ${y} que cuentan para ${y - 1} (VA); no gastan cupo de ${y}`], ['Bajas', 'Días de baja (B)'], ['Permisos', 'Días de permiso (P)'], ['Faltas', 'Faltas injustificadas (FI)'], ['Teletrab.', 'Días de teletrabajo (TT), incluidos en días trabajados'],
       ['Finde / fest.', 'Días trabajados en sábado, domingo o festivo'], ['Días T4', ''], ['% T4', ''], ['', ''],
     ];
     const head = el('thead', null, el('tr', null, cols.map(([h, t]) => el('th', { text: h, title: t || null }))));
-    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
-    rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += r.s[k]; }));
+    const totals = { work: 0, horasTrab: 0, horas: 0, v: 0, va: 0, b: 0, p: 0, fi: 0, tt: 0, fest: 0, t4: 0 };
+    rows.forEach((r) => Object.keys(totals).forEach((k) => { totals[k] += k === 'v' ? r.vac : r.s[k]; }));
     const body = el('tbody');
     for (const g of E.SECTIONS) {
       const gr = rows.filter((r) => r.p.group === g);
@@ -363,9 +363,10 @@
           el('td', { class: 'num', text: r.s.work }),
           el('td', { class: 'num', text: r.s.horasTrab }),
           el('td', { class: 'num muted', text: r.s.horas }),
-          el('td', { class: 'num', text: r.s.v }),
+          el('td', { class: 'num', title: r.vaNext ? `${r.s.v} en ${y} + ${r.vaNext} VA en ${y + 1}` : null }, String(r.vac), r.vaNext ? el('small', { class: 'prop', text: ` (${r.vaNext} en ${y + 1})` }) : null),
           el('td', { class: 'nowrap' }, qi, r.joined != null || r.ended != null ? el('small', { class: 'prop', text: `→ ${quota}`, title: 'Proporcional al tiempo en plantilla' }) : null),
           el('td', { class: 'num ' + (left < 0 ? 'neg' : left <= 3 ? 'low' : ''), text: left }),
+          el('td', { class: 'num muted', text: r.s.va || '' }),
           el('td', { class: 'num', text: r.s.b }),
           el('td', { class: 'num', text: r.s.p }),
           el('td', { class: 'num', text: r.s.fi }),
@@ -378,7 +379,7 @@
     }
     const n = (v) => el('td', { class: 'num', text: v });
     const foot = el('tfoot', null, el('tr', null, el('th', { text: `Total (${rows.length} personas)` }),
-      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.b), n(totals.p), n(totals.fi), n(totals.tt), n(totals.fest), n(totals.t4), el('td'), el('td')));
+      n(totals.work), n(totals.horasTrab), n(totals.horas), n(totals.v), el('td'), el('td'), n(totals.va), n(totals.b), n(totals.p), n(totals.fi), n(totals.tt), n(totals.fest), n(totals.t4), el('td'), el('td')));
     $('#yearSummary').replaceChildren(head, body, foot);
   }
   $('#sumExcel').addEventListener('click', () => {
@@ -429,7 +430,7 @@
     const members = state.people.filter((x) => x.active !== false && x.group === p.group);
     const clash = [];
     ns.forEach((n) => {
-      const who = members.filter((x) => after.code(x.id, n) === 'V');
+      const who = members.filter((x) => E.isVac(after.code(x.id, n)));
       if (who.length > max) clash.push(`${fmt(n)}: ${who.map((x) => x.name).join(', ')}`);
     });
     if (!clash.length) return '';
@@ -468,7 +469,8 @@
       el('div', { class: 'pk-range' }, el('span', { text: 'Hasta el' }), until, count),
       skipRow,
       el('div', { class: 'pk-row' }, shiftOpts.map((c) => btn(c))),
-      el('div', { class: 'pk-row' }, ['V', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
+      el('div', { class: 'pk-row' }, ['V', 'VA', 'B', 'P', 'FI'].map((c) => btn(c)), btn('', 'Libre', 'c-free')),
+      el('div', { class: 'pk-note muted' }, `V = vacaciones de ${E.fromDn(lo).y} · VA = del año anterior (${E.fromDn(lo).y - 1})`),
       g === 'C' ? el('div', { class: 'pk-row' }, el('button', { class: 'pk c-tt', 'data-code': 'TT', text: 'TT · Teletrabajo' })) : null,
       el('details', null, el('summary', { text: 'Otros turnos' }), el('div', { class: 'pk-row' }, others.map((c) => btn(c)))),
       el('div', { class: 'pk-row' }, btn('__auto', 'Automático', 'c-auto'), el('button', { class: 'pk c-free', 'data-close': '1', text: 'Cerrar' })),
@@ -495,7 +497,7 @@
     const before = { ...(state.overrides[pid] || {}) };
     state.overrides[pid] = state.overrides[pid] || {};
     isos.forEach((iso) => { if (code === '__auto') delete state.overrides[pid][iso]; else state.overrides[pid][iso] = code; });
-    if (code === 'V') {
+    if (E.isVac(code)) {
       // Aviso si coincide con demasiadas vacaciones del mismo turno
       const clash = vacClash(p, isos);
       if (clash && !confirm(clash)) { state.overrides[pid] = before; closePicker(); toast('No se han guardado las vacaciones'); return; }
@@ -669,14 +671,14 @@
       if (!onlyWork || E.isShift(sched.code(pid, n))) { state.overrides[pid][iso] = code; count++; }
       else if (saved[iso] != null && !E.ABSENCE_CODES.includes(saved[iso])) state.overrides[pid][iso] = saved[iso];
     }
-    if (code === 'V' && count) {
+    if (E.isVac(code) && count) {
       const after = schedule(b);
       const members = state.people.filter((x) => x.active !== false && x.group === p.group);
       const max = state.settings.maxVac[p.group];
       const clash = [];
       for (let n = a; n <= b; n++) {
-        if (after.code(pid, n) !== 'V') continue;
-        const who = members.filter((x) => after.code(x.id, n) === 'V');
+        if (after.code(pid, n) !== code) continue;
+        const who = members.filter((x) => E.isVac(after.code(x.id, n)));
         if (who.length > max) clash.push(`${fmt(n)}: ${who.map((x) => x.name).join(', ')}`);
       }
       if (clash.length) {
@@ -789,7 +791,7 @@
     const lastY = Math.max(...months.map((x) => x.y), ...(summaryYears || []));
     const last = summaryYears && summaryYears.length ? { y: lastY, m: 11 } : months[months.length - 1];
     if (months.length) ensureGenStart(months[0].y, months[0].m); else ensureGenStart(lastY, 0);
-    const sched = schedule(E.dn(last.y, last.m, E.daysInMonth(last.y, last.m)));
+    const sched = schedule(summaryYears && summaryYears.length ? E.dn(lastY + 1, 11, 31) : E.dn(last.y, last.m, E.daysInMonth(last.y, last.m)));
     try { await window.Exporter.exportMonths(state, sched, months, MONTHS, filename, summaryYears || []); }
     catch (err) { console.error(err); alert('No se pudo generar el Excel: ' + err.message); }
   }
