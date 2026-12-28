@@ -165,7 +165,8 @@ table.staff { border-collapse: collapse; width: 100%; min-width: 760px; }
 .staff tr.section th { background: var(--s-M); color: #000; font-weight: 700; padding: 4px 8px; }
 .staff tr.section.s-T th { background: var(--s-T); }
 .staff tr.section.s-N th { background: var(--s-N); color: #fff; }
-.staff input[type=text] { width: 220px; }
+.staff input[type=text] { width: 190px; }
+.staff .del-person { margin-left: 6px; font-weight: 600; }
 .staff .icon { margin-right: 4px; }
 
 /* Selector */

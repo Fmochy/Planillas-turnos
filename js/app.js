@@ -409,7 +409,7 @@
   }
   function renderStaff(y, m) {
     const from = E.dn(y, m, 1);
-    const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Activo', ''].map((h) => el('th', { text: h }))));
+    const head = el('thead', null, el('tr', null, ['Nombre', 'Turno', 'Tipo', 'Primer día libre / turno fijo', 'Terminal', 'Alta', 'Activo', 'Orden / eliminar'].map((h) => el('th', { text: h }))));
     const body = el('tbody');
     for (const g of E.SECTIONS) {
       body.append(el('tr', { class: 'section s-' + g }, el('th', { colspan: 8, text: E.GROUP_NAMES[g] })));
@@ -454,8 +454,8 @@
           const other = same[j]; const oi = state.people.indexOf(other);
           state.people[idx] = other; state.people[oi] = p;
         });
-        const del = el('button', { class: 'icon danger-text', title: 'Eliminar', 'aria-label': 'Eliminar', text: '✕' });
-        del.addEventListener('click', () => { if (confirm(`¿Eliminar a ${p.name}? Se borran también sus cambios manuales.`)) { state.people = state.people.filter((x) => x !== p); delete state.overrides[p.id]; save(); renderStaff(y, m); } });
+        const del = el('button', { class: 'icon danger-text del-person', title: `Eliminar a ${p.name}`, 'aria-label': `Eliminar a ${p.name}`, text: '✕ Eliminar' });
+        del.addEventListener('click', () => { if (confirm(`¿Eliminar a ${p.name}? Se borran también sus cambios manuales.`)) { state.people = state.people.filter((x) => x !== p); delete state.overrides[p.id]; if (state.history) delete state.history[p.id]; save(); renderStaff(y, m); toast(`${p.name} eliminado`); } });
         body.append(el('tr', null, el('td', null, name), el('td', null, grp), el('td', null, typ), el('td', null, detail), el('td', null, term), el('td', null, altaInput(p)), el('td', { class: 'center' }, act),
           el('td', { class: 'nowrap' }, el('button', { class: 'icon', title: 'Subir', 'aria-label': 'Subir', text: '↑', onclick: move(-1) }), el('button', { class: 'icon', title: 'Bajar', 'aria-label': 'Bajar', text: '↓', onclick: move(1) }), del)));
       });
