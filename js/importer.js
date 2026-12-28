@@ -115,7 +115,7 @@
       const counts = {};
       worked.forEach((x) => { counts[x.c] = (counts[x.c] || 0) + 1; });
       const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-      if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; } // coordinadores: L-V de mañana según su guardia
+      if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'M2'; } // coordinadores: L-V de mañana, siempre M2
       else if (isLv) { p.type = 'lv'; p.fixedCode = top || (p.group + '2'); }
       else { p.type = 'rot'; p.phase = best; }
     });

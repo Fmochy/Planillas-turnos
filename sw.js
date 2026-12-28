@@ -1,6 +1,6 @@
 // Service worker: permite usar la aplicación sin internet.
 // Con conexión siempre trae la última versión; sin conexión usa la copia guardada.
-const CACHE = 'planillas-v1';
+const CACHE = 'planillas-v2';
 const FILES = [
   './', './index.html', './css/styles.css', './lib/exceljs.min.js',
   './js/engine.js', './js/importer.js', './js/exporter.js', './js/app.js',
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;

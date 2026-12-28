@@ -20,8 +20,8 @@ def inline_js(m):
     code = read(m.group(1)).replace('</script', '<\\/script')
     return '<script>\n' + code + '\n</script>'
 
-html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_css, html)
-html = re.sub(r'<script src="([^"]+)"></script>', inline_js, html)
+html = re.sub(r'<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">', inline_css, html)
+html = re.sub(r'<script src="([^"?]+)(?:\?[^"]*)?"></script>', inline_js, html)
 
 os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
 out = os.path.join(ROOT, 'dist', 'planillas-turnos.html')

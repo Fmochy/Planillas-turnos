@@ -22,7 +22,7 @@
   const defaults = () => ({
     people: [], history: {}, overrides: {}, holidays: [], genStart: null,
     settings: { t4Target: { M: 3, T: 2, N: 2 }, hoursPerShift: 8, guardLetters: ['M', 'C'], vacQuota: 23, maxVac: { M: 3, T: 2, N: 2 } },
-    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2, coordVersion: 2,
+    view: null, sourceMonths: [], holidaysVersion: HOLIDAYS_VERSION, quotaVersion: 2, startVersion: 2, coordVersion: 3,
   });
   // Festivos oficiales de la Comunidad de Madrid (regionales + locales de Madrid capital).
   // 2027: Decreto 82/2026 (BOCM 01/10/2026); locales: San Isidro y la Almudena.
@@ -51,15 +51,20 @@
       s.startVersion = 2;
     }
     if ((s.quotaVersion || 1) < 2) { if (s.settings.vacQuota == null || s.settings.vacQuota === 22) s.settings.vacQuota = 23; s.quotaVersion = 2; }
-    // Coordinadores (L-V de mañana, M4 la semana de su guardia y M2 la otra)
+    // Coordinadores (L-V de mañana)
     if ((s.coordVersion || 1) < 2) {
       if (Array.isArray(s.people) && s.people.length && !s.people.some((p) => p.group === 'C')) {
         const g = (s.settings && s.settings.guardLetters) || ['M', 'C'];
         [['moises-lopez', 'Moisés López', g[0]], ['carlos-briones', 'Carlos Briones', g[1]]].forEach(([id, name, gl]) => {
-          if (!s.people.some((p) => p.id === id)) s.people.push({ id, name, group: 'C', type: 'lv', phase: 0, fixedCode: 'GUARD', guardLetter: gl, fixedTerminal: '', active: true });
+          if (!s.people.some((p) => p.id === id)) s.people.push({ id, name, group: 'C', type: 'lv', phase: 0, fixedCode: 'M2', guardLetter: gl, fixedTerminal: '', active: true });
         });
       }
       s.coordVersion = 2;
+    }
+    // Los coordinadores pasan a ir siempre en M2 (sin alternar con la guardia)
+    if ((s.coordVersion || 1) < 3) {
+      (s.people || []).forEach((p) => { if (p.group === 'C' && p.fixedCode === 'GUARD') p.fixedCode = 'M2'; });
+      s.coordVersion = 3;
     }
     return s;
   }
@@ -409,7 +414,7 @@
         const grp = el('select', { 'aria-label': 'Turno' }, E.SECTIONS.map((x) => el('option', { value: x, text: E.GROUP_NAMES[x], selected: x === p.group })));
         grp.addEventListener('change', upd(() => {
           p.group = grp.value;
-          if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'GUARD'; p.guardLetter = p.guardLetter || state.settings.guardLetters[0]; }
+          if (p.group === 'C') { p.type = 'lv'; p.fixedCode = 'M2'; p.guardLetter = p.guardLetter || state.settings.guardLetters[0]; }
           else if (p.type === 'lv') p.fixedCode = grp.value === 'T' && p.fixedCode === 'MT4' ? 'MT4' : grp.value + '2';
         }));
         const typ = el('select', { 'aria-label': 'Tipo' }, el('option', { value: 'rot', text: '6-3', selected: p.type === 'rot' }), el('option', { value: 'lv', text: 'L-V', selected: p.type === 'lv' }));
@@ -419,7 +424,7 @@
           detail = el('input', { type: 'date', value: E.isoOf(nextOffStart(p, from)), 'aria-label': 'Primer día libre' });
           detail.addEventListener('change', () => { if (!detail.value) return; p.phase = E.mod(E.dnOfIso(detail.value) - E.REF, 9); save(); toast(`Ciclo de ${p.name} actualizado`); });
         } else {
-          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : p.group === 'C' ? ['GUARD', 'M2', 'M4'] : ['N2', 'N4'];
+          const opts = p.group === 'M' ? ['M2', 'M4', 'MT4', 'MT2'] : p.group === 'T' ? ['T2', 'T4', 'MT4', 'MT2'] : p.group === 'C' ? ['M2', 'M4', 'GUARD'] : ['N2', 'N4'];
           const label = (c) => (c === 'GUARD' ? 'M4 su semana de guardia, M2 la otra' : c);
           detail = el('select', { 'aria-label': 'Turno fijo' }, opts.map((c) => el('option', { value: c, text: label(c), selected: c === p.fixedCode })));
           detail.addEventListener('change', () => { p.fixedCode = detail.value; save(); renderStaff(y, m); });
