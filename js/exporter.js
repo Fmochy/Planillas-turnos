@@ -6,7 +6,7 @@
   const C = {
     navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
     t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFFF0000', vaText: 'FFFFFFFF',
-    lv: 'FFDDEBF7', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
+    lv: 'FF00B0F0', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
     secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
     guardA: 'FF00B0F0', guardB: 'FFA9D08E', line: 'FFB4BCC8', strong: 'FF1F3864',
@@ -15,7 +15,8 @@
   const side = (argb, style) => ({ style: style || 'thin', color: { argb: argb || C.line } });
   const box = (argb) => ({ top: side(argb), left: side(argb), bottom: side(argb), right: side(argb) });
   // Rejilla suave para las filas de personas (menos recuadro)
-  const soft = () => { const s = side('FFDDE1E6', 'hair'); return { top: s, left: s, bottom: s, right: s }; };
+  // Rejilla negra fina en las filas de personas, como en el cuadrante original
+  const soft = () => box('FF000000');
   const center = { horizontal: 'center', vertical: 'middle' };
   const FONT = 'Calibri';
 
@@ -110,13 +111,13 @@
       r++;
       people.filter((x) => x.group === g).forEach((p, idx) => {
         const pr = ws.getRow(r); pr.height = 16;
-        const base = p.type === 'lv' ? C.lv : idx % 2 ? C.zebra : null;
+        const base = null; // casillas en blanco; L-V se distingue por el nombre en azul
         const nameCell = pr.getCell(1);
         nameCell.value = p.name;
-        nameCell.font = { name: FONT, size: 12, bold: true };
+        nameCell.font = { name: FONT, size: 12, bold: true, color: { argb: 'FF000000' } };
         nameCell.alignment = { vertical: 'middle', indent: 1 };
-        nameCell.border = { bottom: side('FFDDE1E6', 'hair') };
-        if (base) nameCell.fill = solid(base);
+        nameCell.border = soft();
+        if (p.type === 'lv') nameCell.fill = solid(C.lv);
         days.forEach((n, i) => {
           const code = sched.code(p.id, n);
           const c = pr.getCell(2 + i);
@@ -168,7 +169,7 @@
     lt.value = 'LEYENDA'; lt.font = { name: FONT, bold: true, size: 10, color: { argb: C.strong } };
     const legend = [['M2', 'Terminal 2 (M2 · T2 · N2)', C.t2], ['M4', 'Terminal 4 (M4 · T4 · N4 · MT4)', C.t4],
       ['V', 'Vacaciones', C.v], ['VA', 'Vacaciones del año anterior', C.va], ['B', 'Baja', C.b], ['P', 'Permiso', C.p], ['FI', 'Falta injustificada', C.fi],
-      ['', 'Lunes a viernes', C.lv], ['', 'Fin de semana o festivo', C.we]];
+      ['', 'Lunes a viernes (nombre en azul)', C.lv], ['', 'Fin de semana o festivo', C.we]];
     if (people.some((p) => p.group === 'C')) legend.push(['TT', 'Teletrabajo (coordinadores)', C.tt]);
     legend.forEach(([code, txt, f], i) => {
       const row = ws.getRow(r + Math.floor(i / 2));
@@ -229,10 +230,10 @@
         const vals = [x.p.name, x.joined != null ? new Date(x.joined * E.DAY) : '', x.ended != null ? new Date(x.ended * E.DAY) : '', s.work, s.horasTrab, s.horas, x.vac, x.quota, x.left, s.va || '', s.b, s.p, s.fi, x.p.group === 'C' ? s.tt : '—', s.fest,
           lv ? '—' : s.t4, lv ? '—' : Math.round(x.pct) / 100];
         const pr = ws.getRow(r++); pr.height = 17;
-        const base = lv ? C.lv : idx % 2 ? C.zebra : null;
         vals.forEach((v, i) => {
           const c = pr.getCell(i + 1);
-          c.value = v; c.border = box();
+          const base = i === 0 && lv ? C.lv : null;
+          c.value = v; c.border = soft();
           c.font = { name: FONT, size: i === 0 ? 11 : 10, bold: i === 0 };
           c.alignment = i ? center : { vertical: 'middle', indent: 1 };
           if (base) c.fill = solid(base);
