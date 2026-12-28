@@ -1011,10 +1011,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const E = root.Engine;
 
   const C = {
-    navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
+    navy: 'FF1F3864', navyText: 'FFFFFFFF', head: 'FFFFFFFF', monthHead: 'FFFF5B5B', headWe: 'FF44546A', headHol: 'FFC00000',
     t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFFF0000', vaText: 'FFFFFFFF',
     lv: 'FF00B0F0', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
-    secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
+    secM: 'FF9BC2E6', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
     guardA: 'FF00B0F0', guardB: 'FFA9D08E', line: 'FFB4BCC8', strong: 'FF1F3864',
   };
@@ -1036,7 +1036,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   function addMonth(wb, state, sched, y, m, monthName) {
     const ws = wb.addWorksheet(`${monthName} ${y}`, {
-      views: [{ state: 'frozen', xSplit: 1, ySplit: 3, showGridLines: false }],
+      views: [{ state: 'frozen', xSplit: 1, ySplit: 2, showGridLines: false }],
       properties: { tabColor: { argb: [C.secM, C.t2, C.t4, C.secN][m % 4] } },
     });
     const nd = E.daysInMonth(y, m);
@@ -1056,48 +1056,41 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     ws.getColumn(nd + 2).width = 2;
     for (let k = 0; k < 5; k++) ws.getColumn(sumCol + k).width = 7.5;
 
-    // Título
-    ws.mergeCells(1, 1, 1, lastCol);
-    const title = ws.getCell(1, 1);
-    title.value = `${monthName.toUpperCase()} ${y}`;
-    title.font = { name: FONT, size: 15, bold: true, color: { argb: C.navyText } };
-    title.fill = solid(C.navy);
-    title.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
-    ws.getRow(1).height = 30;
-
-    // Cabecera de días
-    const r2 = ws.getRow(2), r3 = ws.getRow(3);
-    r2.height = 18; r3.height = 16;
+    // Cabecera como en el cuadrante original: mes en A1 (fecha «dic-26») y días en la fila 1; «TECNICOS» y letras del día en la fila 2
+    const r1 = ws.getRow(1), r2 = ws.getRow(2);
+    r1.height = 20; r2.height = 18;
+    const black = (argb) => box(argb || 'FF000000');
     const hc = (cell, txt, fill, size) => {
       cell.value = txt; cell.fill = solid(fill); cell.alignment = center;
-      cell.font = { name: FONT, bold: true, size: size || 10, color: { argb: C.navyText } };
-      cell.border = box('FF8497B0');
+      cell.font = { name: FONT, bold: true, size: size || 11, color: { argb: 'FF000000' } };
+      cell.border = black();
     };
-    hc(r2.getCell(1), 'TÉCNICOS', C.navy, 11);
-    hc(r3.getCell(1), '', C.navy);
-    ws.mergeCells(2, 1, 3, 1);
-    r2.getCell(1).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+    const mcell = r1.getCell(1);
+    mcell.value = new Date(Date.UTC(y, m, 1));
+    mcell.numFmt = '[$-C0A]mmm-yy;@';
+    mcell.fill = solid(C.monthHead); mcell.alignment = center; mcell.border = black();
+    mcell.font = { name: FONT, bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+    hc(r2.getCell(1), 'TECNICOS', C.head, 12);
     days.forEach((n, i) => {
-      const f = isWe(n) ? C.headWe : C.navy;
-      hc(r2.getCell(2 + i), i + 1, f, 10);
-      hc(r3.getCell(2 + i), WD[E.weekday(n)], f, 8);
+      const f = isWe(n) ? C.we : C.head;
+      hc(r1.getCell(2 + i), i + 1, f, 11);
+      hc(r2.getCell(2 + i), WD[E.weekday(n)], f, 11);
     });
     ['HT', 'HORAS', 'V', 'B', 'T4'].forEach((h, k) => {
-      hc(r2.getCell(sumCol + k), h, C.sumHead, 9);
-      r2.getCell(sumCol + k).font = { name: FONT, bold: true, size: 9, color: { argb: 'FF000000' } };
-      hc(r3.getCell(sumCol + k), '', C.sumHead);
-      ws.mergeCells(2, sumCol + k, 3, sumCol + k);
+      hc(r1.getCell(sumCol + k), h, C.sumHead, 9);
+      hc(r2.getCell(sumCol + k), '', C.sumHead);
+      ws.mergeCells(1, sumCol + k, 2, sumCol + k);
     });
 
-    let r = 4;
+    let r = 3;
     // Guardias: encima de la sección de coordinadores
     let guardDone = false;
     const addGuard = () => {
       guardDone = true;
       const gr = ws.getRow(r); gr.height = 18;
       const gname = gr.getCell(1);
-      gname.value = 'GUARDIAS'; gname.font = { name: FONT, bold: true, size: 10, color: { argb: C.navyText } };
-      gname.fill = solid(C.navy); gname.alignment = { vertical: 'middle', indent: 1 }; gname.border = box();
+      gname.value = 'GUARDIAS'; gname.font = { name: FONT, bold: true, size: 11, color: { argb: 'FF000000' } };
+      gname.fill = solid(C.head); gname.alignment = { vertical: 'middle', indent: 1 }; gname.border = box();
       days.forEach((n, i) => {
         const l = E.guardLetter(state.settings, n);
         const c = gr.getCell(2 + i);
