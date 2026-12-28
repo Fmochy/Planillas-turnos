@@ -866,6 +866,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (afterGuard) {
         if (key.startsWith('coordinador')) { group = 'C'; continue; }
         if (group !== 'C') continue;
+        if (/^(manana|tarde|noche|terminal|total|leyenda|vacaciones)/.test(key)) break; // totales al final (Excel exportado por esta web)
       } else if (HEADERS[key]) { group = HEADERS[key]; continue; }
       if (!group || key.startsWith('tecnicos')) continue;
       const codes = [];
