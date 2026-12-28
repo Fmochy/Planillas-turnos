@@ -80,7 +80,25 @@
     });
 
     let r = 4;
+    // Guardias: encima de la sección de coordinadores
+    let guardDone = false;
+    const addGuard = () => {
+      guardDone = true;
+      const gr = ws.getRow(r); gr.height = 18;
+      const gname = gr.getCell(1);
+      gname.value = 'GUARDIAS'; gname.font = { name: FONT, bold: true, size: 10, color: { argb: C.navyText } };
+      gname.fill = solid(C.navy); gname.alignment = { vertical: 'middle', indent: 1 }; gname.border = box();
+      days.forEach((n, i) => {
+        const l = E.guardLetter(state.settings, n);
+        const c = gr.getCell(2 + i);
+        c.value = l; c.alignment = center; c.font = { name: FONT, bold: true, size: 10 };
+        c.fill = solid(l === state.settings.guardLetters[0] ? C.guardA : C.guardB);
+        c.border = { ...box(), top: side(C.strong, 'medium') };
+      });
+      r++;
+    };
     for (const g of E.SECTIONS) {
+      if (g === 'C') addGuard();
       const row = ws.getRow(r); row.height = 17;
       const secFill = { M: C.secM, T: C.secT, N: C.secN, C: C.secC }[g];
       for (let c = 1; c <= lastDayCol; c++) { row.getCell(c).fill = solid(secFill); row.getCell(c).border = { top: side(C.strong, 'medium') }; }
@@ -117,19 +135,8 @@
       });
     }
 
-    // Guardias
-    const gr = ws.getRow(r); gr.height = 18;
-    const gname = gr.getCell(1);
-    gname.value = 'GUARDIAS'; gname.font = { name: FONT, bold: true, size: 10, color: { argb: C.navyText } };
-    gname.fill = solid(C.navy); gname.alignment = { vertical: 'middle', indent: 1 }; gname.border = box();
-    days.forEach((n, i) => {
-      const l = E.guardLetter(state.settings, n);
-      const c = gr.getCell(2 + i);
-      c.value = l; c.alignment = center; c.font = { name: FONT, bold: true, size: 10 };
-      c.fill = solid(l === state.settings.guardLetters[0] ? C.guardA : C.guardB);
-      c.border = { ...box(), top: side(C.strong, 'medium') };
-    });
-    r += 2;
+    if (!guardDone) addGuard();
+    r += 1;
 
     // Totales diarios
     const totals = days.map((n) => E.dayTotals(sched, people, n));

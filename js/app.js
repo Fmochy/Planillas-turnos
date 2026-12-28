@@ -158,7 +158,17 @@
     const tbody = el('tbody');
     const only = personFilter ? active.find((p) => p.id === personFilter) : null;
     $('#grid').className = 'grid' + (only ? ' single' : '');
+    // Guardias: encima de la sección de coordinadores
+    let guardDone = false;
+    const addGuard = () => {
+      guardDone = true;
+      const gtr = el('tr', { class: 'guard' }, el('th', { class: 'name', text: 'GUARDIAS' }));
+      days.forEach((n) => { const l = E.guardLetter(state.settings, n); gtr.append(el('td', { class: 'g ' + (l === state.settings.guardLetters[0] ? 'ga' : 'gb'), text: l })); });
+      gtr.append(el('td', { colspan: 5 }));
+      tbody.append(gtr);
+    };
     for (const g of E.SECTIONS) {
+      if (g === 'C') addGuard();
       if (only && only.group !== g) continue;
       tbody.append(el('tr', { class: 'section s-' + g }, el('th', { class: 'name', text: E.GROUP_NAMES[g] }), el('td', { colspan: nd }), el('td', { class: 'sum', colspan: 5 })));
       const members = active.filter((p) => p.group === g && (!only || p === only));
@@ -179,11 +189,7 @@
         tbody.append(tr);
       }
     }
-    // Guardias
-    const gtr = el('tr', { class: 'guard' }, el('th', { class: 'name', text: 'GUARDIAS' }));
-    days.forEach((n) => { const l = E.guardLetter(state.settings, n); gtr.append(el('td', { class: 'g ' + (l === state.settings.guardLetters[0] ? 'ga' : 'gb'), text: l })); });
-    gtr.append(el('td', { colspan: 5 }));
-    tbody.append(gtr);
+    if (!guardDone) addGuard();
     if (only) { $('#grid').replaceChildren(thead, tbody); return; }
     // Totales
     const totals = days.map((n) => E.dayTotals(sched, active, n));
