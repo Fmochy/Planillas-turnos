@@ -300,5 +300,5 @@ table.summary .tag.fin { color: #c62828; border-color: #f0a8a8; }
 .pk.c-tt { min-width: 140px; }
 
 /* Vacaciones del año anterior */
-.c-va { background: #f4b6b6 !important; color: #9c0006 !important; }
+.c-va { background: var(--v) !important; color: #fff !important; }
 .pk-note { font-size: 11.5px; margin: -2px 0 8px; }

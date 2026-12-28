@@ -5,7 +5,7 @@
 
   const C = {
     navy: 'FF1F3864', navyText: 'FFFFFFFF', headWe: 'FF44546A', headHol: 'FFC00000',
-    t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFF4B6B6', vaText: 'FF9C0006',
+    t2: 'FF00B050', t4: 'FFFFFF00', v: 'FFFF0000', b: 'FF00B0F0', p: 'FFFFC000', fi: 'FF7F7F7F', tt: 'FFB4A7D6', va: 'FFFF0000', vaText: 'FFFFFFFF',
     lv: 'FFDDEBF7', zebra: 'FFF5F7FA', we: 'FFE4E7EC', hol: 'FFF8DCDC',
     secM: 'FF00B0F0', secT: 'FFFFFF00', secN: 'FF7030A0', secC: 'FF44546A',
     sumHead: 'FFF4B183', sumBody: 'FFFBE5D6', totBody: 'FFF2F2F2', totHead: 'FFD6DCE4',
@@ -22,7 +22,7 @@
     if (E.isShift(code)) return E.terminalOf(code) === '4' ? C.t4 : C.t2;
     return { V: C.v, VA: C.va, B: C.b, P: C.p, FI: C.fi, TT: C.tt }[code] || null;
   }
-  const whiteText = (code) => code === 'V' || code === 'FI';
+  const whiteText = (code) => code === 'V' || code === 'VA' || code === 'FI';
 
   function addMonth(wb, state, sched, y, m, monthName) {
     const ws = wb.addWorksheet(`${monthName} ${y}`, {
