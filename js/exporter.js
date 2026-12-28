@@ -52,7 +52,7 @@
     // Título
     ws.mergeCells(1, 1, 1, lastCol);
     const title = ws.getCell(1, 1);
-    title.value = `CUADRANTE DE TÉCNICOS · ${monthName.toUpperCase()} ${y}`;
+    title.value = `${monthName.toUpperCase()} ${y}`;
     title.font = { name: FONT, size: 15, bold: true, color: { argb: C.navyText } };
     title.fill = solid(C.navy);
     title.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
@@ -124,7 +124,7 @@
           c.value = code || null;
           c.alignment = center;
           c.border = soft();
-          c.font = { name: FONT, size: 8, bold: !!code, color: { argb: whiteText(code) ? 'FFFFFFFF' : code === 'VA' ? C.vaText : 'FF000000' } };
+          c.font = { name: FONT, size: code.length > 2 ? 9 : 10.5, bold: true, color: { argb: whiteText(code) ? 'FFFFFFFF' : 'FF000000' } };
           const f = codeFill(code) || (isWe(n) ? C.we : base);
           if (f) c.fill = solid(f);
         });
