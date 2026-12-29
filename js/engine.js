@@ -152,14 +152,14 @@
         // Reparto T2 / T4 entre los rotativos libres de terminal
         const free = pool.filter((x) => !x.locked).map((x) => x.p);
         const target = (settings.t4Target && settings.t4Target[g] != null) ? settings.t4Target[g] : 2;
-        // Siempre más gente en T2 que en T4: con n personas trabajando en el turno, como mucho (n-1)/2 en T4
-        // (p. ej. 5 → 3 en T2 y 2 en T4; 4 → 3 y 1). MT4 no cuenta.
+        // Nunca más gente en T4 que en T2: con n personas trabajando en el turno, como mucho n/2 en T4
+        // (p. ej. 5 → 3 en T2 y 2 en T4; 4 → 2 y 2; 3 → 2 y 1). MT4 no cuenta.
         const placed = members.filter((p) => !free.includes(p)).filter((p) => {
           const c = result[p.id].get(n);
           return isShift(c) && !c.startsWith('MT') && shiftGroups(c)[0] === g;
         }).length;
         const working = placed + free.length;
-        const cap = Math.max(0, Math.floor((working - 1) / 2));
+        const cap = Math.floor(working / 2);
         const need = Math.max(0, Math.min(Math.min(target, cap) - t4Taken, free.length));
         const ranked = free.map((p) => {
           const last = lastEntry(p.id);

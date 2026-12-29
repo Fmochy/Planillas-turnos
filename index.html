@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <!-- /web-only -->
-  <link rel="stylesheet" href="css/styles.css?v=20">
+  <link rel="stylesheet" href="css/styles.css?v=21">
 </head>
 <body>
   <header class="top">
@@ -127,7 +127,7 @@
     <section id="view-ajustes" class="view hidden">
       <div class="card">
         <h2>Proporción de terminales</h2>
-        <p class="muted small">Cuántas personas van como máximo a la Terminal 4 cada día en cada turno; el resto va a la Terminal 2. Siempre hay más gente en T2 que en T4: si un día hay pocas personas se ponen menos en T4 (p. ej. 5 de noche → 3 en T2 y 2 en T4; 4 → 3 y 1). MT4 no cuenta aquí.</p>
+        <p class="muted small">Cuántas personas van como máximo a la Terminal 4 cada día en cada turno; el resto va a la Terminal 2. Nunca hay más gente en T4 que en T2: si un día hay pocas personas (bajas, vacaciones…) se ponen menos en T4 (p. ej. 5 → 3 en T2 y 2 en T4; 4 → 2 y 2; 3 → 2 y 1). MT4 no cuenta aquí.</p>
         <div class="row-form">
           <label>Mañana (M4) <input type="number" min="0" max="20" id="t4M"></label>
           <label>Tarde (T4) <input type="number" min="0" max="20" id="t4T"></label>
@@ -214,9 +214,9 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="lib/exceljs.min.js"></script>
-  <script src="js/engine.js?v=20"></script>
-  <script src="js/importer.js?v=20"></script>
-  <script src="js/exporter.js?v=20"></script>
-  <script src="js/app.js?v=20"></script>
+  <script src="js/engine.js?v=21"></script>
+  <script src="js/importer.js?v=21"></script>
+  <script src="js/exporter.js?v=21"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>

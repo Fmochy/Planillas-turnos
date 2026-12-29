@@ -240,8 +240,8 @@
     tline('Noche', (t) => t.N);
     tline('Terminal T2', (t) => t.T2, 'sep');
     tline('Terminal T4', (t) => t.T4);
-    // En rojo si algún turno tiene tanta o más gente en T4 que en T2
-    tline('M4 / T4 / N4', (t) => `${t.M4}·${t.T4s}·${t.N4}`, 'mini', (t) => (t.M4 && t.M4 >= t.M2) || (t.T4s && t.T4s >= t.T2s) || (t.N4 && t.N4 >= t.N2));
+    // En rojo si algún turno tiene más gente en T4 que en T2
+    tline('M4 / T4 / N4', (t) => `${t.M4}·${t.T4s}·${t.N4}`, 'mini', (t) => t.M4 > t.M2 || t.T4s > t.T2s || t.N4 > t.N2);
     tline('Total técnicos', (t) => t.total, 'sep strong');
     // Personas de vacaciones a la vez por turno
     const mv = state.settings.maxVac;
