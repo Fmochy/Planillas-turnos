@@ -22,11 +22,11 @@ html = read('index.html')
 html = re.sub(r'\s*<!-- web-only -->.*?<!-- /web-only -->', '', html, flags=re.S)
 
 def inline_css(m):
-    return '<style>\n' + read(m.group(1)) + '\n</style>'
+    return '<style data-src="' + m.group(1) + '">\n' + read(m.group(1)) + '\n</style>'
 
 def inline_js(m):
     code = read(m.group(1)).replace('</script', '<\\/script')
-    return '<script>\n' + code + '\n</script>'
+    return '<script data-src="' + m.group(1) + '">\n' + code + '\n</script>'
 
 html = re.sub(r'<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">', inline_css, html)
 html = re.sub(r'<script src="([^"?]+)(?:\?[^"]*)?"></script>', inline_js, html)
@@ -34,7 +34,7 @@ html = re.sub(r'<script src="([^"?]+)(?:\?[^"]*)?"></script>', inline_js, html)
 if args.data:
     data = json.load(open(args.data, encoding='utf-8'))
     blob = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-    html = html.replace('<script>', '<script>\nwindow.PRELOADED_STATE = ' + blob + ';\n</script>\n<script>', 1)
+    html = html.replace('<script data-src=', '<script id="preloaded">\nwindow.PRELOADED_STATE = ' + blob + ';\n</script>\n<script data-src=', 1)
 
 os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
 out = args.out or os.path.join(ROOT, 'dist', 'planillas-turnos.html')

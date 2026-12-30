@@ -23,6 +23,7 @@ Web sencilla para generar el cuadrante mensual de técnicos con el ciclo **6-3**
 
 - **6-3:** cada persona rotativa trabaja 6 días y libra 3, sin cortes entre meses. El ciclo se guarda como «primer día libre», y se puede cambiar en **Personal**.
 - **L-V:** trabaja de lunes a viernes, menos festivos, siempre con el mismo código. Su fila sale en azul claro.
+- **Botón «HTML»:** descarga la aplicación entera en un solo archivo .html con los datos de ese momento, para abrirla en local (doble clic) sin internet. Funciona tanto desde la web como desde un archivo ya descargado. Si en ese navegador ya había datos de otro archivo local, se queda con los más recientes.
 - **Deshacer / rehacer:** botones arriba a la derecha (o Ctrl+Z / Ctrl+Y). Guarda los últimos 30 cambios de la sesión: casillas, vacaciones, personal, ajustes, importaciones… Al recargar la página el historial empieza de cero.
 - **Varios días a la vez:** en el cuadrante, arrastra con el ratón por los días de una persona (o pulsa un día y luego Mayús+clic en otro) y elige el código. En el móvil, pulsa el primer día y pon la fecha en «Hasta el». Por defecto se saltan sus días libres (las vacaciones solo caen en días de trabajo); las bajas (B) se ponen en todos los días.
 - **Nunca más en T4 que en T2:** el objetivo de T4 de *Ajustes* es un máximo; si un día hay poca gente en un turno se ponen menos en T4 (5 → 3 en T2 y 2 en T4; 4 → 2 y 2; 3 → 2 y 1). En la fila «M4 / T4 / N4» se marca en rojo cualquier día que no lo cumpla (por cambios a mano).

@@ -72,7 +72,14 @@
   function load() {
     try {
       // Si no hay nada guardado, se usan los datos incluidos en el archivo (versión de un solo archivo con datos)
-      const raw = localStorage.getItem(KEY) || (window.PRELOADED_STATE ? JSON.stringify(window.PRELOADED_STATE) : null);
+      // Los archivos .html abiertos en local comparten el almacenamiento del navegador: gana el más reciente
+      let raw = null;
+      try { raw = localStorage.getItem(KEY); } catch (e) { /* sin almacenamiento */ }
+      const pre = window.PRELOADED_STATE;
+      if (pre) {
+        let stored = 0; try { stored = raw ? JSON.parse(raw).savedAt || 0 : -1; } catch (e) { stored = -1; }
+        if (!raw || (pre.savedAt || 0) > stored) raw = JSON.stringify(pre);
+      }
       if (raw) {
         const s = JSON.parse(raw); const d = defaults();
         const st = migrate({ ...d, holidaysVersion: 1, quotaVersion: 1, startVersion: 1, coordVersion: 1, ...s, settings: { ...d.settings, ...s.settings, t4Target: { ...d.settings.t4Target, ...(s.settings || {}).t4Target }, maxVac: { ...d.settings.maxVac, ...(s.settings || {}).maxVac } } });
@@ -85,9 +92,9 @@
   // Deshacer / rehacer: se guarda una copia de los datos antes de cada cambio (el mes que se está viendo no cuenta)
   const UNDO_MAX = 30;
   const undoStack = [], redoStack = [];
-  const snap = () => JSON.stringify({ ...state, view: undefined });
+  const snap = () => JSON.stringify({ ...state, view: undefined, savedAt: undefined });
   let lastSnap = snap();
-  function writeStore() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('No se pudo guardar en este navegador'); } }
+  function writeStore() { state.savedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('No se pudo guardar en este navegador'); } }
   function save() {
     const now = snap();
     if (lastSnap != null && now !== lastSnap) {
@@ -856,10 +863,50 @@
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
 
   // ---------- Uso sin internet ----------
+  // ---------- Descargar la aplicación en un solo archivo, con los datos de ahora ----------
+  const APP_FILES = ['lib/exceljs.min.js', 'js/engine.js', 'js/importer.js', 'js/exporter.js', 'js/app.js'];
+  async function sourceOf(path, tag) {
+    // En la versión de un solo archivo el código ya está dentro; en la web se pide al servidor
+    const inline = document.querySelector(`${tag}[data-src="${path}"]`);
+    if (inline && inline.textContent.trim()) return inline.textContent;
+    const res = await fetch(path, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`No se pudo leer ${path}`);
+    return res.text();
+  }
+  async function downloadStandalone() {
+    if (!window.__SHELL) throw new Error('falta el esqueleto de la página');
+    const esc = (t) => t.replace(/<\/script/gi, '<\\/script');
+    let html = window.__SHELL
+      .replace(/\s*<!-- web-only -->[\s\S]*?<!-- \/web-only -->/, '')
+      .replace(/<script id="preloaded">[\s\S]*?<\/script>\s*/g, '')
+      .replace(/<script data-src="[^"]*">[\s\S]*?<\/script>\s*/g, '');
+    // Estilos dentro del archivo
+    const css = await sourceOf('css/styles.css', 'style');
+    html = html.replace(/<link rel="stylesheet" href="[^"]*">|<style data-src="css\/styles.css">[\s\S]*?<\/style>/, () => `<style data-src="css/styles.css">\n${css}\n</style>`);
+    // Datos de ahora + código
+    const data = JSON.stringify(state).replace(/<\//g, '<\\/');
+    let tail = `<script id="preloaded">\nwindow.PRELOADED_STATE = ${data};\n</script>\n`;
+    for (const f of APP_FILES) tail += `<script data-src="${f}">\n${esc(await sourceOf(f, 'script'))}\n</script>\n`;
+    const k = html.lastIndexOf('</body>');
+    html = '<!doctype html>\n' + html.slice(0, k) + tail + html.slice(k);
+    const d = new Date();
+    const name = `planillas-turnos-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.html`;
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return name;
+  }
+  const onHtml = async () => {
+    try { const name = await downloadStandalone(); toast(`Descargado ${name}: ábrelo con doble clic (ya lleva tus datos)`); }
+    catch (err) { console.error(err); alert('No se pudo preparar el archivo HTML: ' + err.message); }
+  };
+  $('#htmlBtn').addEventListener('click', onHtml);
+  $('#singleBtn').addEventListener('click', onHtml);
+
   const isFile = location.protocol === 'file:';
   if (isFile) {
-    // Ya es la versión local: no tiene sentido ofrecer instalarla ni descargarla
-    $('#offlineCard').classList.add('hidden');
+    // Ya es la versión local: no tiene sentido instalarla, pero sí descargar otra copia con los datos de ahora
+    $('#optInstall').classList.add('hidden');
   } else {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     let deferred = null;

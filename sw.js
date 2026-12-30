@@ -1,6 +1,6 @@
 // Service worker: permite usar la aplicación sin internet.
 // Con conexión siempre trae la última versión; sin conexión usa la copia guardada.
-const CACHE = 'planillas-v20';
+const CACHE = 'planillas-v21';
 const FILES = [
   './', './index.html', './css/styles.css', './lib/exceljs.min.js',
   './js/engine.js', './js/importer.js', './js/exporter.js', './js/app.js',

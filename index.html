@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <!-- /web-only -->
-  <link rel="stylesheet" href="css/styles.css?v=21">
+  <link rel="stylesheet" href="css/styles.css?v=22">
 </head>
 <body>
   <header class="top">
@@ -22,6 +22,7 @@
       <button class="icon" id="nextMonth" title="Mes siguiente" aria-label="Mes siguiente">›</button>
     </div>
     <div class="actions">
+      <button id="htmlBtn" class="ghost" title="Descargar la aplicación con tus datos en un solo archivo .html, para abrirla en local sin internet">HTML</button>
       <span class="undo-group">
         <button id="undoBtn" class="ghost" title="Deshacer el último cambio (Ctrl+Z)" aria-label="Deshacer" disabled>↶ Deshacer</button>
         <button id="redoBtn" class="ghost icon-only" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>↷</button>
@@ -171,8 +172,8 @@
           </div>
           <div class="opt" id="optFile">
             <strong>Descargar en un solo archivo</strong>
-            <p class="muted small">Un archivo .html que se abre con doble clic en cualquier navegador, sin instalar nada. Puedes guardarlo en un USB o enviarlo por correo. No se actualiza solo: descárgalo otra vez cuando haya cambios.</p>
-            <a class="file-btn" id="singleLink" href="dist/planillas-turnos.html" download="planillas-turnos.html">Descargar planillas-turnos.html</a>
+            <p class="muted small">Un archivo .html con la aplicación y <strong>tus datos de ahora</strong>, que se abre con doble clic en cualquier navegador, sin instalar nada ni internet. Puedes guardarlo en un USB o enviarlo por correo. Es lo mismo que el botón «HTML» de arriba. No se actualiza solo: descárgalo otra vez cuando haya cambios.</p>
+            <button type="button" class="file-btn" id="singleBtn">Descargar planillas-turnos.html</button>
           </div>
         </div>
         <p class="muted small">Ojo: cada navegador guarda sus propios datos. Para llevarlos a otro sitio usa «Descargar copia de seguridad» y «Restaurar copia» aquí abajo, o importa el Excel otra vez.</p>
@@ -213,10 +214,11 @@
   <div id="picker" class="picker hidden" role="dialog" aria-label="Cambiar turno"></div>
   <div id="toast" class="toast hidden"></div>
 
+  <script id="shellCapture">window.__SHELL = document.documentElement.outerHTML;</script>
   <script src="lib/exceljs.min.js"></script>
-  <script src="js/engine.js?v=21"></script>
-  <script src="js/importer.js?v=21"></script>
-  <script src="js/exporter.js?v=21"></script>
-  <script src="js/app.js?v=21"></script>
+  <script src="js/engine.js?v=22"></script>
+  <script src="js/importer.js?v=22"></script>
+  <script src="js/exporter.js?v=22"></script>
+  <script src="js/app.js?v=22"></script>
 </body>
 </html>
