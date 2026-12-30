@@ -32,7 +32,10 @@ html = re.sub(r'<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">', inline_css
 html = re.sub(r'<script src="([^"?]+)(?:\?[^"]*)?"></script>', inline_js, html)
 
 if args.data:
+    import time, random
     data = json.load(open(args.data, encoding='utf-8'))
+    data['exportedAt'] = int(time.time() * 1000)
+    data['exportId'] = f"{data['exportedAt']}-{random.randrange(1 << 30):x}"
     blob = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html = html.replace('<script data-src=', '<script id="preloaded">\nwindow.PRELOADED_STATE = ' + blob + ';\n</script>\n<script data-src=', 1)
 

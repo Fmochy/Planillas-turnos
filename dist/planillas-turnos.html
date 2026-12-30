@@ -1303,6 +1303,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   'use strict';
   const E = window.Engine;
   const KEY = 'planillas-turnos-v1';
+  const SEEN_KEY = 'planillas-turnos-archivo'; // identificador del último archivo .html con datos abierto aquí
   const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const WD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const $ = (s) => document.querySelector(s);
@@ -1376,10 +1377,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       // Los archivos .html abiertos en local comparten el almacenamiento del navegador: gana el más reciente
       let raw = null;
       try { raw = localStorage.getItem(KEY); } catch (e) { /* sin almacenamiento */ }
+      // Cada archivo descargado lleva un identificador: la primera vez que se abre se cargan SUS datos;
+      // las siguientes veces, lo guardado en el navegador (con los cambios hechos desde entonces).
       const pre = window.PRELOADED_STATE;
       if (pre) {
-        let stored = 0; try { stored = raw ? JSON.parse(raw).savedAt || 0 : -1; } catch (e) { stored = -1; }
-        if (!raw || (pre.savedAt || 0) > stored) raw = JSON.stringify(pre);
+        const id = pre.exportId || ('x' + JSON.stringify(pre).length);
+        let seen = null; try { seen = localStorage.getItem(SEEN_KEY); } catch (e) { /* nada */ }
+        if (!raw) raw = JSON.stringify(pre);
+        else if (seen !== id) {
+          let st = {}; try { st = JSON.parse(raw); } catch (e) { /* nada */ }
+          const when = (t) => (t ? new Date(t).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : 'fecha desconocida');
+          // Solo se pregunta si lo del navegador se cambió después de crear este archivo
+          const keepStored = st.savedAt && pre.exportedAt && st.savedAt > pre.exportedAt &&
+            !confirm(`Este archivo trae los datos del ${when(pre.exportedAt)}.\nEn este navegador hay otros datos más recientes (${when(st.savedAt)}).\n\nAceptar = usar los datos de ESTE ARCHIVO\nCancelar = seguir con los del navegador`);
+          if (!keepStored) raw = JSON.stringify(pre);
+        }
+        try { localStorage.setItem(SEEN_KEY, id); } catch (e) { /* nada */ }
       }
       if (raw) {
         const s = JSON.parse(raw); const d = defaults();
@@ -1393,7 +1406,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // Deshacer / rehacer: se guarda una copia de los datos antes de cada cambio (el mes que se está viendo no cuenta)
   const UNDO_MAX = 30;
   const undoStack = [], redoStack = [];
-  const snap = () => JSON.stringify({ ...state, view: undefined, savedAt: undefined });
+  const snap = () => JSON.stringify({ ...state, view: undefined, savedAt: undefined, exportedAt: undefined, exportId: undefined });
   let lastSnap = snap();
   function writeStore() { state.savedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('No se pudo guardar en este navegador'); } }
   function save() {
@@ -2185,7 +2198,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const css = await sourceOf('css/styles.css', 'style');
     html = html.replace(/<link rel="stylesheet" href="[^"]*">|<style data-src="css\/styles.css">[\s\S]*?<\/style>/, () => `<style data-src="css/styles.css">\n${css}\n</style>`);
     // Datos de ahora + código
-    const data = JSON.stringify(state).replace(/<\//g, '<\\/');
+    const now = Date.now();
+    const data = JSON.stringify({ ...state, exportedAt: now, exportId: `${now}-${Math.random().toString(36).slice(2, 8)}` }).replace(/<\//g, '<\\/');
     let tail = `<script id="preloaded">\nwindow.PRELOADED_STATE = ${data};\n<\/script>\n`;
     for (const f of APP_FILES) tail += `<script data-src="${f}">\n${esc(await sourceOf(f, 'script'))}\n<\/script>\n`;
     const k = html.lastIndexOf('</body>');
